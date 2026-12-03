@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
-import { DeviceMobileIcon } from "@phosphor-icons/react";
-import { theme } from "./theme";
-import { Badge } from "./Badge";
 import { getPhoneControl, setPhoneControl } from "./agent";
 import { toast } from "./toast";
 import { useSettingsPageReady } from "./settings-ready";
+import { Switch } from "./settings-ui";
 
 /**
- * Settings switch for phone control (pew2), shaped like Keep awake. Off by
+ * Settings switch for phone control (pew2), the same Switch as Keep awake. Off by
  * default. Saved by the sidecar, which writes or removes the discovery file at once.
  */
 export function PhoneControlButton(): React.ReactElement {
@@ -45,27 +43,12 @@ export function PhoneControlButton(): React.ReactElement {
     }
   }
 
-  const checked = on ?? false;
   return (
-    <>
-      <button
-        className="modal-btn"
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={on === null || busy}
-        title={
-          checked
-            ? "On. The pew2 phone app can open chats here and type into them."
-            : "Off. The pew2 phone app can't reach this app."
-        }
-        style={checked ? undefined : { color: theme.textMuted }}
-        onClick={() => void toggle()}
-      >
-        <DeviceMobileIcon size={16} aria-hidden="true" />
-        Phone control
-      </button>
-      <Badge color={checked ? theme.success : theme.textMuted}>{checked ? "On" : "Off"}</Badge>
-    </>
+    <Switch
+      label="Phone control"
+      checked={on ?? false}
+      disabled={on === null || busy}
+      onChange={() => void toggle()}
+    />
   );
 }

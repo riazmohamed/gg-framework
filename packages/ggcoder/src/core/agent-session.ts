@@ -54,11 +54,11 @@ import { loadWorkspaceCustomCommands, type CustomCommand } from "./custom-comman
 import { expandPromptCommand } from "./prompt-command-expansion.js";
 import { SettingsManager } from "./settings-manager.js";
 import { AuthStorage } from "./auth-storage.js";
-import { claudeCodeConfigDir, dualAuthProvider } from "@abukhaled/gg-core";
+import { apiKeyStorageKeys, claudeCodeConfigDir, dualAuthProvider } from "@abukhaled/gg-core";
 import {
   claudeCodeTranscriptExists,
   holdClaudeCodeTranscript,
-  pruneClaudeCodeTranscriptsOnce,
+  pruneClaudeCodeTranscriptsDaily,
 } from "./claude-code/transcripts.js";
 import {
   runSideWebSearch,
@@ -119,6 +119,7 @@ import {
 import { partitionToolsByTier } from "../tools/tool-tiers.js";
 import type { BackgroundProcess } from "./process-manager.js";
 import type { DebugManager } from "../tools/debug.js";
+import type { BrowserManager } from "../tools/browser.js";
 import { buildProcessCompletionFollowUp, mergeCompletionGateFollowUps } from "./process-gate.js";
 import { PLAN_SUBMISSION_NUDGE, shouldNudgePlanSubmission } from "./plan-submission-gate.js";
 import {
@@ -130,7 +131,7 @@ import {
 import { applyAsyncSubagentPolicy } from "./subagent-policy.js";
 import { resolveStrictTools, type CodexShapeSetting } from "./codex-request-shape.js";
 import { subAgentDescription } from "../tools/subagent.js";
-import { getAllMcpServers } from "./mcp/index.js";
+import { getAllMcpServers, usesZaiMcpServers } from "./mcp/index.js";
 import type { MCPElicitHandler } from "./mcp/index.js";
 import type { MCPServerConfig } from "./mcp/types.js";
 import {
@@ -177,6 +178,7 @@ import {
   pruneMinimumTokens,
   pruneStaleToolResults,
   shouldPruneToolResults,
+  stablePrefixEnd,
 } from "./compaction/tool-result-pruner.js";
 import { discoverAgents, type AgentDefinition } from "./agents.js";
 import { enhancePrompt, type EnhanceResult } from "../utils/prompt-enhancer.js";
@@ -197,7 +199,11 @@ import {
 } from "./claude-code/complete.js";
 import { detectLanguages, detectProjectStack, type LanguageId } from "./language-detector.js";
 import { buildLoopBreakMessage } from "./loop-breaker.js";
-import { buildRegroundingMessage, requestTextForRegrounding } from "./regrounding.js";
+import {
+  buildRegroundingMessage,
+  recordUserDecision,
+  requestTextForRegrounding,
+} from "./regrounding.js";
 import {
   buildSemanticLoopJudgePrompt,
   buildSemanticLoopMessage,
@@ -217,6 +223,11 @@ import {
 } from "./steering.js";
 import { AgentNotificationQueue } from "./agent-notifications.js";
 import { VerificationGate, VERIFICATION_STATE_KIND } from "./verification-gate.js";
+import {
+  CHECKOUT_RECORD_KIND,
+  latestCheckoutRecord,
+  type CheckoutRecord,
+} from "./checkout-record.js";
 import type { VerificationEvidence } from "./verification-evidence.js";
 
 import { findUserSessionPrompt, getUserSessionPrompt } from "./session-preview.js";
@@ -332,6 +343,12 @@ export interface AgentSessionOptions {
   model: string;
   cwd: string;
   baseUrl?: string;
+  /**
+   * Who else works in the git checkout rooted at a path: other app windows, or
+   * a worker's parent agent. Lets the bash tool refuse a branch switch that
+   * would move them too (core/shared-checkout-guard.ts). Unset in a lone CLI.
+   */
+  getCheckoutSharers?: (root: string) => Promise<string | null>;
   /** Replaces the whole system prompt — nothing else is rendered. */
   systemPrompt?: string;
   /**
@@ -367,6 +384,12 @@ export interface AgentSessionOptions {
    */
   maxTurnExtensions?: number;
   thinkingLevel?: ThinkingLevel;
+  /**
+   * Whether Claude Code sessions return a readable summary of the model's
+   * thinking ("summarized") or none ("omitted", Claude Code's default). For
+   * hosts that show reasoning; GG Coder's own UI doesn't.
+   */
+  thinkingDisplay?: "summarized" | "omitted";
   signal?: AbortSignal;
   /** Prefix used for provider prompt-cache routing keys. */
   promptCacheKeyPrefix?: string;
@@ -787,9 +810,15 @@ export class AgentSession {
   private deferredCompactionPending = false;
   /** Latest provider count, anchored to the assistant response it measured. */
   private providerContext: { usage: Usage; anchor: Message } | null = null;
+  /** Where the last prune made history stable; becomes the cache anchor on the next step. */
+  private pendingCacheAnchor: Message | null = null;
+  /** The message currently carrying `cacheAnchor` (see applyPendingCacheAnchor). */
+  private cacheAnchored: Message | null = null;
   /** See {@link toolDefinitionChars}. */
   private toolCharsCache: { count: number; chars: number } | null = null;
   private originalRequest = "";
+  /** The user's own ask_user answers this run; they scope the pinned request. */
+  private runUserDecisions: string[] = [];
   // Messages queued by the user while a run is in flight. Drained at the
   // mid-loop steering boundary (user steering wins over the hooks), mirroring
   // the TUI's getSteeringMessages. Each entry carries its own attachments so a
@@ -817,6 +846,7 @@ export class AgentSession {
   private processManager?: ProcessManager;
   private lspManager?: LspManager;
   private debugManager?: DebugManager;
+  private browserManager?: BrowserManager;
   private subAgentManager?: SubAgentManager;
   /**
    * Out-of-band push notifications (finished children, background-process
@@ -854,10 +884,13 @@ export class AgentSession {
    *  transport-specific windows (e.g. OpenAI Codex OAuth's smaller window)
    *  without re-resolving credentials on every poll. */
   private lastAccountId?: string;
+  /** The branch and checkout this conversation is on (core/checkout-record.ts). */
+  private checkoutRecord: CheckoutRecord | null = null;
   private baseUrl?: string;
   private maxTokens: number;
   private thinkingLevel?: ThinkingLevel;
   private routerMode: RouterMode = "vision";
+  private readonly thinkingDisplay?: "summarized" | "omitted";
   private customSystemPrompt?: string;
   /** Sub-agent definition body composed into the standard prompt scaffolding. */
   private agentPrompt?: string;
@@ -950,6 +983,7 @@ export class AgentSession {
     this.baseUrl = options.baseUrl;
     this.maxTokens = this.resolveMaxTokens(options.model);
     this.thinkingLevel = options.thinkingLevel;
+    this.thinkingDisplay = options.thinkingDisplay;
     this.customSystemPrompt = options.systemPrompt;
     this.agentPrompt = options.agentPrompt;
   }
@@ -1061,6 +1095,7 @@ export class AgentSession {
       recordBashReads,
       lspManager,
       debugManager,
+      browserManager,
       subAgentManager,
     } = await createTools(this.cwd, {
       agents,
@@ -1079,6 +1114,7 @@ export class AgentSession {
       }),
       getPackageCooldownDays: () => this.settingsManager.get("packageCooldownDays"),
       getBashPath: () => this.settingsManager.get("bashPath"),
+      getCheckoutSharers: this.opts.getCheckoutSharers,
       getNetworkPolicy: () => ({
         mode: this.settingsManager.get("networkMode"),
         allow: this.settingsManager.get("networkAllow"),
@@ -1179,7 +1215,7 @@ export class AgentSession {
         this.tools = core;
         this.deferredBuiltinToolNames = deferred.map((t) => t.name);
         this.deferredToolCatalog = [...deferred];
-        this.mcp.addDeferred(deferred);
+        this.mcp.addDeferred(deferred, { builtin: true });
       }
     }
     this.rebuildReadTool = rebuildReadTool;
@@ -1188,6 +1224,7 @@ export class AgentSession {
     this.processManager = processManager;
     this.lspManager = lspManager;
     this.debugManager = debugManager;
+    this.browserManager = browserManager;
     this.subAgentManager = subAgentManager;
     this.bindManagerCancellation(this.opts.signal);
 
@@ -1261,7 +1298,7 @@ export class AgentSession {
             message: error instanceof Error ? error.message : String(error),
           });
         });
-      void pruneClaudeCodeTranscriptsOnce(claudeCodeConfigDir());
+      void pruneClaudeCodeTranscriptsDaily(claudeCodeConfigDir());
     }
     // GG Coder owns its command registry. Other agents start with an isolated
     // empty registry and can register their own commands in their own file.
@@ -1370,9 +1407,11 @@ export class AgentSession {
     if (this.opts.allowedTools && (!mcpWhitelist || mcpWhitelist.length === 0)) return;
     try {
       let apiKey: string | undefined;
-      if (this.provider === "glm") {
+      if (usesZaiMcpServers(this.provider, this.model)) {
         try {
-          const glmCreds = await this.authStorage.resolveCredentials("glm");
+          const glmCreds = await this.authStorage.resolveCredentials("glm", {
+            storageKeys: apiKeyStorageKeys("glm"),
+          });
           apiKey = glmCreds.accessToken;
         } catch {
           // GLM not configured — skip Z.AI MCP servers
@@ -1631,18 +1670,7 @@ export class AgentSession {
         accountId: creds?.accountId,
         approvedPlanPath: this.approvedPlanPath,
       });
-      let activeTokens: number | undefined;
-      if (this.providerContext) {
-        const anchorIndex = this.messages.lastIndexOf(this.providerContext.anchor);
-        if (anchorIndex >= 0) {
-          activeTokens = calculateActiveContextTokens(this.messages, {
-            usage: this.providerContext.usage,
-            pendingMessages: this.messages.slice(anchorIndex + 1),
-          });
-        } else {
-          this.providerContext = null;
-        }
-      }
+      const activeTokens = this.idleActiveContextTokens();
       log("INFO", "compaction", "Pre-run compaction decision", {
         provider: this.provider,
         model: this.model,
@@ -1663,8 +1691,7 @@ export class AgentSession {
         try {
           await this.compact(creds, "automatic");
           if (this.lastCompactionCompacted) {
-            // Re-grounding hook keys off this — the context was just summarized.
-            this.compactionOccurred = true;
+            this.markCompacted();
             this.compactionRetryAfter = 0;
           } else {
             this.compactionRetryAfter = Date.now() + 30_000;
@@ -1753,6 +1780,7 @@ export class AgentSession {
       claudeCode: {
         ...process,
         maxSeedChars: CLAUDE_CODE_SEED_CHARS,
+        ...(this.thinkingDisplay ? { thinkingDisplay: this.thinkingDisplay } : {}),
         ...(resume ? { resume } : {}),
         ...(title ? { title } : {}),
         onSessionId: (id) => {
@@ -2214,6 +2242,13 @@ export class AgentSession {
       this.compactionOccurred = true;
     }
     this.originalRequest = originalRequest;
+    this.runUserDecisions = [];
+  }
+
+  /** The context was just summarized: arm a fresh re-ground note, even if one already ran this run. */
+  private markCompacted(): void {
+    this.compactionOccurred = true;
+    this.regroundingInjected = false;
   }
 
   /**
@@ -2243,6 +2278,9 @@ export class AgentSession {
         const safetyRule = parseSafetyBlock(event.result);
         if (safetyRule) this.recordSafetyBlock(safetyRule, name, args, event.details);
         this.loopMonitor.recordToolEnd(name, args, event.result, event.isError);
+        if (name === "ask_user" && !event.isError) {
+          this.runUserDecisions = recordUserDecision(this.runUserDecisions, event.result);
+        }
         const verificationChanged = await this.verificationTracker.recordToolCallEnd(
           event,
           call,
@@ -2492,7 +2530,7 @@ export class AgentSession {
     if (!this.regroundingInjected && this.compactionOccurred) {
       this.regroundingInjected = true;
       this.eventBus.emit("hook", { kind: "regrounding" });
-      return [buildRegroundingMessage(this.originalRequest)];
+      return [buildRegroundingMessage(this.originalRequest, this.runUserDecisions)];
     }
     return null;
   }
@@ -3078,32 +3116,21 @@ export class AgentSession {
             let activeTokens = measureActiveTokens();
 
             // Cheap stale-tool-output pruning before the expensive LLM
-            // compaction check, once the context is big enough for the freed
-            // tokens to be worth a cache rewrite. In-place mutation preserves
-            // anchors; drop the retained usage afterwards since it counted the
-            // pruned content.
-            if (shouldPruneToolResults(activeTokens, policy.targetTokens)) {
-              const cacheCold = this.getCacheExpiryStatus()?.expired ?? false;
-              const pruneResult = pruneStaleToolResults(messages, {
-                minimumTokens: pruneMinimumTokens(activeTokens, cacheCold, policy.targetTokens),
-              });
-              if (pruneResult.pruned) {
-                this.cacheDiagnostics.noteEdit("tool_prune", pruneResult.freedTokens);
-                this.providerContext = null;
-                log("INFO", "compaction", "Pruned stale tool outputs", {
-                  prunedResults: String(pruneResult.prunedResults),
-                  compactedToolCalls: String(pruneResult.compactedToolCalls),
-                  freedTokens: String(pruneResult.freedTokens),
-                });
-                // The measured size counted the pruned content, so take the
-                // freed tokens off it. Never swap the provider's count for a
-                // whole-history estimate here: that estimate rides a shared
-                // chars-per-token ratio, and it once read a 234K-token MiMo
-                // context (23% of 1M) as ~400K and compacted it against a 340K
-                // trigger.
-                activeTokens = Math.max(0, activeTokens - pruneResult.freedTokens);
-              }
-            }
+            // compaction check (see pruneToolOutputsIfDue). First move the
+            // cache anchor the last prune left pending, never in the request
+            // that pruned: that one still reads through the previous anchor.
+            // The new anchor's cache entry is created by reading the previous
+            // request's tail, so a prune in this same step (which edits history
+            // before that tail) waits one step.
+            const freedTokens = this.applyPendingCacheAnchor(messages)
+              ? 0
+              : this.pruneToolOutputsIfDue(messages, activeTokens, policy.targetTokens);
+            // The measured size counted the pruned content, so take the freed
+            // tokens off it. Never swap the provider's count for a
+            // whole-history estimate here: that estimate rides a shared
+            // chars-per-token ratio, and it once read a 234K-token MiMo context
+            // (23% of 1M) as ~400K and compacted it against a 340K trigger.
+            activeTokens = Math.max(0, activeTokens - freedTokens);
 
             if (Date.now() < this.compactionRetryAfter) return messages;
             // An approved plan runs as ONE run, so step boundaries are only
@@ -3164,7 +3191,7 @@ export class AgentSession {
           }
 
           this.compactionRetryAfter = 0;
-          this.compactionOccurred = true;
+          this.markCompacted();
           return this.messages;
         },
       });
@@ -3419,51 +3446,54 @@ export class AgentSession {
           ),
         );
       }
+    }
 
-      // Reconnect MCP servers ONLY when GLM is involved on either side — GLM
-      // is the only provider with a different server set (Z.AI tools), so a
-      // non-GLM switch keeps the identical set. Skipping the dispose/reconnect
-      // there avoids tearing down a live stdio child and
-      // gambling on a `npx` re-spawn that could fail and drop the tools.
-      const glmInvolved = this.provider === "glm" || prevProvider === "glm";
-      const mcpManager = this.mcp.manager;
-      if (mcpManager && glmInvolved) {
-        // Remove old MCP tools
-        this.tools = this.tools.filter((t) => !t.name.startsWith("mcp__"));
+    // Reconnect MCP servers ONLY when the Z.AI server set flips on or off
+    // (GLM-5.3 ↔ anything else) — every other switch keeps the identical set.
+    // Skipping the dispose/reconnect there avoids tearing down a live stdio
+    // child and gambling on a `npx` re-spawn that could fail and drop the tools.
+    const zaiChanged =
+      usesZaiMcpServers(prevProvider as Provider, prevModel) !==
+      usesZaiMcpServers(this.provider, this.model);
+    const mcpManager = this.mcp.manager;
+    if (mcpManager && zaiChanged) {
+      // Remove old MCP tools
+      this.tools = this.tools.filter((t) => !t.name.startsWith("mcp__"));
 
-        // Disconnect old MCP servers
-        await mcpManager.dispose();
+      // Disconnect old MCP servers
+      await mcpManager.dispose();
 
-        // Connect new MCP servers for the new provider
-        try {
-          let apiKey: string | undefined;
-          if (this.provider === "glm") {
-            try {
-              const glmCreds = await this.authStorage.resolveCredentials("glm");
-              apiKey = glmCreds.accessToken;
-            } catch {
-              // GLM not configured — skip Z.AI MCP servers
-            }
+      // Connect new MCP servers for the new provider
+      try {
+        let apiKey: string | undefined;
+        if (usesZaiMcpServers(this.provider, this.model)) {
+          try {
+            const glmCreds = await this.authStorage.resolveCredentials("glm", {
+              storageKeys: apiKeyStorageKeys("glm"),
+            });
+            apiKey = glmCreds.accessToken;
+          } catch {
+            // GLM not configured — skip Z.AI MCP servers
           }
-          // Use getAllMcpServers so user-configured servers survive the reconnect.
-          const servers = await getAllMcpServers(this.provider, apiKey, this.cwd, {
-            allowProjectScope: this.settingsManager.isProjectTrusted(this.cwd),
-          });
-          const results = await mcpManager.connectAllDetailed(servers);
-          const mcpTools = results.flatMap((r) => r.tools);
-          // Drop stale MCP tools from both the live set and deferred catalog before
-          // re-adding. Some tools may already have been promoted out of the catalog.
-          this.tools = this.tools.filter((t) => !t.name.startsWith("mcp__"));
-          this.mcp.clearMcpTools();
-          this.mcp.recordServers(servers, results);
-          this.addMcpTools(mcpTools);
-        } catch (err) {
-          log(
-            "WARN",
-            "mcp",
-            `MCP reconnection failed: ${err instanceof Error ? err.message : String(err)}`,
-          );
         }
+        // Use getAllMcpServers so user-configured servers survive the reconnect.
+        const servers = await getAllMcpServers(this.provider, apiKey, this.cwd, {
+          allowProjectScope: this.settingsManager.isProjectTrusted(this.cwd),
+        });
+        const results = await mcpManager.connectAllDetailed(servers);
+        const mcpTools = results.flatMap((r) => r.tools);
+        // Drop stale MCP tools from both the live set and deferred catalog before
+        // re-adding. Some tools may already have been promoted out of the catalog.
+        this.tools = this.tools.filter((t) => !t.name.startsWith("mcp__"));
+        this.mcp.clearMcpTools();
+        this.mcp.recordServers(servers, results);
+        this.addMcpTools(mcpTools);
+      } catch (err) {
+        log(
+          "WARN",
+          "mcp",
+          `MCP reconnection failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
   }
@@ -3504,6 +3534,7 @@ export class AgentSession {
     this.currentLeafId = loaded.header.leafId;
     this.setSessionPath(loaded.path);
     this.markers.restore(loaded.entries, loaded.header.leafId);
+    this.checkoutRecord = latestCheckoutRecord(loaded.entries) ?? this.checkoutRecord;
     this.lastPersistedIndex = this.messages.length;
     this.providerContext = null;
     await this.subAgentManager?.rebindParentSession(this.sessionId);
@@ -3554,6 +3585,8 @@ export class AgentSession {
     this.lastPersistedIndex = this.messages.length;
     await this.markers.rePersistAll();
     await this.persistVerificationState();
+    // A compaction checkpoint is a new file: the conversation's branch must follow it.
+    await this.persistCheckoutRecord();
     await this.persistAppMarker("compaction", {
       originalCount: result.originalCount,
       newCount: result.newCount,
@@ -4098,6 +4131,23 @@ export class AgentSession {
     return this.sessionPreview;
   }
 
+  /**
+   * Give the session a title of the user's choosing. Saved as a label entry
+   * (the newest wins over the first prompt) and kept for any checkpoint this
+   * session writes later.
+   */
+  async renameSession(title: string): Promise<void> {
+    this.sessionPreview = title;
+    if (!this.sessionPath) return;
+    await this.sessionManager.appendEntry(this.sessionPath, {
+      type: "label",
+      id: crypto.randomUUID(),
+      parentId: null,
+      timestamp: new Date().toISOString(),
+      label: title,
+    });
+  }
+
   /** Skills the safety scan kept out of this session, for the app/CLI to show. */
   getBlockedSkills(): readonly BlockedSkill[] {
     return this.blockedSkills;
@@ -4478,6 +4528,19 @@ export class AgentSession {
   /** Snapshot of background processes (bash run_in_background), newest-state. */
   listBackgroundProcesses(): BackgroundProcess[] {
     return this.processManager?.list() ?? [];
+  }
+
+  /**
+   * Start a background process on the host's behalf (a new worktree's setup),
+   * listed with the agent's own background tasks. Null without a process manager.
+   */
+  async startBackgroundProcess(
+    command: string,
+    cwd = this.cwd,
+  ): Promise<{ id: string; pid: number } | null> {
+    if (!this.processManager) return null;
+    const started = await this.processManager.start(command, cwd);
+    return { id: started.id, pid: started.pid };
   }
 
   /** Stop a background process by id. Returns a human-readable status string. */
@@ -5013,6 +5076,44 @@ export class AgentSession {
     });
   }
 
+  /**
+   * A chat row saying where this conversation now works ("Opened on branch x in
+   * its own worktree"), live and on every later restore of the transcript.
+   */
+  noteCheckout(text: string): void {
+    this.eventBus.emit("checkout_notice", { text });
+    void this.persistAppMarker("checkout", { text }).catch(() => {});
+  }
+
+  /** The branch and checkout this conversation last recorded, or null. */
+  getCheckoutRecord(): CheckoutRecord | null {
+    return this.checkoutRecord;
+  }
+
+  /**
+   * Remember the branch this conversation is on, so resuming it later opens
+   * that branch (see core/checkout-record.ts). Unchanged records write nothing.
+   */
+  async recordCheckout(record: CheckoutRecord): Promise<void> {
+    const previous = this.checkoutRecord;
+    if (previous?.branch === record.branch && previous.cwd === record.cwd) return;
+    this.checkoutRecord = { ...record };
+    await this.persistCheckoutRecord();
+  }
+
+  private async persistCheckoutRecord(): Promise<void> {
+    if (!this.sessionPath || !this.checkoutRecord) return;
+    const entry: CustomEntry = {
+      type: "custom",
+      kind: CHECKOUT_RECORD_KIND,
+      id: crypto.randomUUID(),
+      parentId: null,
+      timestamp: new Date().toISOString(),
+      data: { ...this.checkoutRecord },
+    };
+    await this.sessionManager.appendEntry(this.sessionPath, entry);
+  }
+
   private async persistVerificationState(): Promise<void> {
     if (this.opts.completionReview) await this.persistCompletionReviewState();
     if (!this.sessionPath) return;
@@ -5219,6 +5320,119 @@ export class AgentSession {
     null;
 
   /**
+   * Context size between runs: the last provider usage plus messages appended
+   * after it, or undefined when there is no usable sample (callers estimate).
+   * Same measurement the pre-run compaction check makes.
+   */
+  private idleActiveContextTokens(): number | undefined {
+    if (!this.providerContext) return undefined;
+    const anchorIndex = this.messages.lastIndexOf(this.providerContext.anchor);
+    if (anchorIndex < 0) {
+      this.providerContext = null;
+      return undefined;
+    }
+    return calculateActiveContextTokens(this.messages, {
+      usage: this.providerContext.usage,
+      pendingMessages: this.messages.slice(anchorIndex + 1),
+    });
+  }
+
+  /**
+   * Prune stale tool outputs in place once the context is big enough for the
+   * freed tokens to be worth a cache rewrite (a larger share on a warm cache,
+   * see pruneMinimumTokens). In-place mutation preserves usage anchors; the
+   * retained usage is dropped since it counted the pruned content. Shared by
+   * the in-flight context transform and prewarm so both send the same prefix.
+   * Returns the freed tokens (0 when nothing was pruned).
+   */
+  private pruneToolOutputsIfDue(
+    messages: Message[],
+    activeTokens: number,
+    targetTokens: number,
+  ): number {
+    if (!shouldPruneToolResults(activeTokens, targetTokens)) return 0;
+    const cacheCold = this.getCacheExpiryStatus()?.expired ?? false;
+    const pruneResult = pruneStaleToolResults(messages, {
+      minimumTokens: pruneMinimumTokens(activeTokens, cacheCold, targetTokens),
+    });
+    if (!pruneResult.pruned) return 0;
+    this.cacheDiagnostics.noteEdit("tool_prune", pruneResult.freedTokens);
+    this.providerContext = null;
+    this.pendingCacheAnchor = stablePrefixEnd(messages) ?? null;
+    log("INFO", "compaction", "Pruned stale tool outputs", {
+      prunedResults: String(pruneResult.prunedResults),
+      compactedToolCalls: String(pruneResult.compactedToolCalls),
+      freedTokens: String(pruneResult.freedTokens),
+    });
+    return pruneResult.freedTokens;
+  }
+
+  /**
+   * Mark where the last prune made history stable (`Message.cacheAnchor`), so
+   * the provider can keep a cache breakpoint there. Without it every prune on a
+   * 5-min route re-sent everything after the last entry the tail's lookback
+   * finds; in live sessions a prune freed ~24K tokens and re-wrote ~400K. gg-ai
+   * decides per route whether the hint is used (not on 1-h routes). Returns
+   * true when the anchor moved.
+   */
+  private applyPendingCacheAnchor(messages: Message[]): boolean {
+    const next = this.pendingCacheAnchor;
+    this.pendingCacheAnchor = null;
+    if (!next || next === this.cacheAnchored || !messages.includes(next)) return false;
+    if (this.cacheAnchored) delete this.cacheAnchored.cacheAnchor;
+    next.cacheAnchor = true;
+    this.cacheAnchored = next;
+    return true;
+  }
+
+  /**
+   * Apply the next request's context policy before warming: report when its
+   * pre-run check will compact, otherwise prune now exactly as its first model
+   * step would. The cache is cold here (prewarm only runs once it has lapsed),
+   * so the prune uses the cold-cache floor, as the request would without the
+   * prewarm; afterwards the warm cache's larger floor keeps that request from
+   * pruning again. Prewarm is Anthropic-only, so the cached account id never
+   * changes the window.
+   */
+  private prepareContextForPrewarm(): "compaction_due" | "ready" {
+    if (!this.settingsManager.get("autoCompact")) return "ready";
+    // A post-turn compaction is about to replace this history.
+    if (this.postTurnCompaction) return "compaction_due";
+    const contextWindow = getContextWindow(this.model, {
+      provider: this.provider,
+      accountId: this.lastAccountId,
+    });
+    const policy = resolveCompactionPolicy({
+      provider: this.provider,
+      model: this.model,
+      contextWindow,
+      threshold: this.settingsManager.get("compactThreshold"),
+      compactAtTokens: this.settingsManager.get("compactAtTokens"),
+      accountId: this.lastAccountId,
+      approvedPlanPath: this.approvedPlanPath,
+    });
+    const activeTokens = this.idleActiveContextTokens();
+    if (
+      Date.now() >= this.compactionRetryAfter &&
+      shouldCompact(
+        this.messages,
+        contextWindow,
+        policy.threshold,
+        activeTokens,
+        policy.targetTokens,
+      )
+    ) {
+      return "compaction_due";
+    }
+    this.pruneToolOutputsIfDue(
+      this.messages,
+      activeTokens ?? calculateActiveContextTokens(this.messages),
+      policy.targetTokens,
+    );
+    return "ready";
+  }
+
+  /**
    * Best-effort Anthropic prompt-cache prewarm before the user's next turn
    * (desktop app calls this on the first keystroke after opening a chat or an
    * idle pause). Sends the exact request prefix the next real turn will use —
@@ -5250,6 +5464,16 @@ export class AgentSession {
     // The await above yields: re-check that no run or other prewarm began.
     if (this.runLoopDepth > 0) return { ok: false, reason: "run_active" };
     if (this.prewarmController) return { ok: false, reason: "in_flight" };
+    // Warm what the next request will actually send. Its pre-run check compacts
+    // an over-trigger history (rewriting the whole prefix, so warming now is
+    // waste), and its first model step prunes stale tool outputs when due:
+    // apply that same in-place prune now, so the request finds nothing left to
+    // prune and the warmed prefix matches it. Measured with a live A/B: a 700K
+    // session wrote its full history at the 1-h price here, then rewrote it on
+    // the very next request.
+    if (this.prepareContextForPrewarm() === "compaction_due") {
+      return { ok: false, reason: "compaction_due" };
+    }
     // End at the last user/tool message: the next real turn appends a new user
     // message after the trailing assistant reply, and its cache lookback hits
     // the entry written at this boundary. A request must end on a user turn.
@@ -5364,8 +5588,7 @@ export class AgentSession {
    * Ordered auth-storage keys the current (provider, model) pair tries, first
    * match wins. Almost always just the provider id; Xiaomi models can prefer
    * one endpoint and fall back to another the user configured instead (e.g.
-   * `mimo-v2.6-pro` prefers the Token Plan, falls back to API Credits; the
-   * API-only `mimo-v2.6-pro-ultraspeed` has no fallback).
+   * every MiMo model prefers the Token Plan, falls back to API Credits).
    */
   private currentAuthStorageKeys(): string[] {
     return getAuthStorageKeys(this.provider, this.model);
@@ -5412,7 +5635,11 @@ export class AgentSession {
     this.stopBackgroundProcesses();
     this.lspManager?.shutdownAll();
     this.debugManager?.shutdown();
-    await Promise.all([this.subAgentManager?.shutdownAll(), this.mcp.manager?.dispose()]);
+    await Promise.all([
+      this.subAgentManager?.shutdownAll(),
+      this.mcp.manager?.dispose(),
+      this.browserManager?.shutdown(),
+    ]);
     await this.extensionLoader.deactivateAll();
     this.setSessionPath("");
     this.eventBus.removeAllListeners();
@@ -5474,6 +5701,7 @@ export class AgentSession {
       savedCompletionReview?.type === "custom" ? savedCompletionReview.data : null,
     );
     this.verificationTracker.clearBackground();
+    this.checkoutRecord = latestCheckoutRecord(loaded.entries);
     if (savedVerification?.type === "custom") {
       this.verificationGate.restore(savedVerification.data);
     } else {
@@ -5657,12 +5885,14 @@ export class AgentSession {
     // Transient sessions (subagent spawns) have no session file — skip.
     if (!this.sessionPath) return;
     const entryId = crypto.randomUUID();
+    // The cache-anchor hint only holds for the live run; never store it.
+    const { cacheAnchor: _cacheAnchor, ...stored } = message;
     const entry: MessageEntry = {
       type: "message",
       id: entryId,
       parentId: this.currentLeafId,
       timestamp: new Date().toISOString(),
-      message,
+      message: stored as Message,
     };
     await this.sessionManager.appendEntry(this.sessionPath, entry);
     this.currentLeafId = entryId;

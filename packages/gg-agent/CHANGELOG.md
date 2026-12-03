@@ -1,5 +1,107 @@
 # @kenkaiiii/gg-agent
 
+## 6.4.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.4.0
+
+## 6.3.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.3.0
+
+## 6.2.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.2.2
+
+## 6.2.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.2.1
+
+## 6.2.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.2.0
+
+## 6.1.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.1.0
+
+## 6.0.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.0.2
+
+## 6.0.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.0.1
+
+## 6.0.0
+
+### Patch Changes
+
+- Updated dependencies [c1e0cd6]
+  - @kenkaiiii/gg-ai@6.0.0
+
+## 5.109.0
+
+### Patch Changes
+
+- Updated dependencies [ce3827c]
+  - @kenkaiiii/gg-ai@5.109.0
+
+## 5.108.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@5.108.0
+
+## 5.107.0
+
+### Patch Changes
+
+- Updated dependencies [1d64d55]
+  - @kenkaiiii/gg-ai@5.107.0
+
+## 5.106.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@5.106.1
+
+## 5.106.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@5.106.0
+
+## 5.105.0
+
+### Patch Changes
+
+- Updated dependencies [cecf292]
+  - @kenkaiiii/gg-ai@5.105.0
+
+## 5.104.0
+
+### Patch Changes
+
+- Updated dependencies [7c90836]
+- Updated dependencies [7c90836]
+  - @kenkaiiii/gg-ai@5.104.0
+
 ## 5.103.0
 
 ### Patch Changes

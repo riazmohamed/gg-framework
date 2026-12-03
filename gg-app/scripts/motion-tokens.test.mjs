@@ -96,7 +96,6 @@ const normalizeCurve = (value) => value.replace(/\s+/g, "");
 const MIRRORS = [
   ["AttachmentBar.tsx", "EXIT_MS", "--dur-strip-out", "equal"],
   ["ReferencedFiles.tsx", "EXIT_MS", "--dur-strip-out", "equal"],
-  ["CacheExpiryNotice.tsx", "EXIT_MS", "--dur-strip-out", "equal"],
   ["Toaster.tsx", "EXIT_MS", "--dur-toast-out", "equal"],
   ["TooltipLayer.tsx", "EXIT_MS", "--dur-exit", "equal"],
   ["EnhanceDissolve.tsx", "DISSOLVE_MS", "--dur-enhance-dissolve", "equal"],
@@ -110,10 +109,10 @@ const MIRRORS = [
   ["chat-layout-motion.ts", "EASING", "--ease-out", "equal"],
   ["transcript-motion.ts", "EASE_OUT", "--ease-out", "equal"],
   ["transcript-motion.ts", "EASE_IN", "--ease-in", "equal"],
-  ["critter-fx.ts", "POP", "--ease-pop", "equal"],
   ["TrophyUnlock.tsx", "EASE_OUT", "--ease-out", "equal"],
   ["TrophyUnlock.tsx", "EASE_EXPO", "--ease-expo", "equal"],
   ["TrophyUnlock.tsx", "EASE_IN", "--ease-in", "equal"],
+  ["ImageViewer.tsx", "EASE_EXPO", "--ease-expo", "equal"],
 ];
 
 describe("motion tokens", () => {

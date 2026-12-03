@@ -22,6 +22,152 @@ export interface ChangelogEntry {
 /** Newest first. Prepended by the `/release` flow. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.126.0",
+    date: "2026-12-01",
+    items: [
+      "Switch tabs as much as you like, nothing gets lost. A plan waiting for your review, an open question, your unsent attachments and your `!` command output all wait right where you left them, and when you hit `Accept` the plan starts building in that exact chat, every time.",
+      "Plan reviews now come with a crew. A little ASCII team celebrates your decision in a warm new `Heat` coral, then politely gets out of the way. It respects reduced motion and your Effects setting.",
+      "`Live` preview got a lot smarter. It recognises desktop apps built with `Tauri` or `Electrobun` instead of treating them like web pages, the start button adapts to your stack, thumbnails show your real pages instead of white boxes, and a new `Disconnect` key closes it cleanly.",
+      "A calmer workspace. The update bar is gone from under your chat box and lives in the sidebar, which now offers `Retry` if an install ever fails. Image cards stop stretching to match their neighbours, and a busy session no longer flashes a checkmark when you switch back to it.",
+    ],
+  },
+  {
+    version: "0.125.0",
+    date: "2026-12-01",
+    items: [
+      "Watch your app come to life right inside GG Coder. Hit `Live` next to Commit and your running site opens beside the chat, with every page as a live thumbnail underneath. As GG saves, the page updates on the spot and its thumbnail lights up as `Updated`. Flip between desktop, tablet and phone widths, zoom with a pinch, or start the dev server with one click.",
+      "Point at it, change it. Click the `pointer` key, tap any element on your page and it lands in your message box as a neat chip, ready for you to say what to change. Picking stays on, so you can keep pointing until you are done.",
+      "Small windows feel just as good as big ones. The sidebar now glides out from the icon rail and the rail stays exactly where it is, attachment chips settle in without a hitch, and if something ever does break you get a calm `Reload` screen instead of a blank window.",
+    ],
+  },
+  {
+    version: "0.124.0",
+    date: "2026-11-30",
+    items: [
+      "Never miss a finished task again. Sessions that wrap up while you are busy elsewhere now light up as `Unread` in the sidebar, in every window, and stay bright until you open them.",
+      "Switch away from a session that is running your app and it keeps going. Your `dev server` stays up in the background, waiting quietly until you come back.",
+      "Updates are one click from anywhere. A green `Update ready` key now sits at the bottom of the sidebar and fills a slick ASCII progress bar while it installs.",
+      "Smoother getting around. Pressing `Settings` again takes you right back to where you were, and switching sessions no longer flashes a stale checkmark.",
+    ],
+  },
+  {
+    version: "0.123.1",
+    date: "2026-11-30",
+    items: [
+      "Every session now keeps its own half-written message. Hop to another chat and back and your draft is right where you left it, never leaking into the wrong session, and it even survives a restart.",
+      "The `Live preview` chat now wears the full `Studio` look, with a live status light that tells you at a glance when it is working or done.",
+      "Lots of polish across the board. The `Checklist` loads every time you open it, quitting with `Cmd+Q` on Mac now shuts down cleanly, and throwaway temp folders no longer clutter your project list.",
+      "GG Coder now tidies up after itself, quietly clearing out old transcripts and sub-agent history you will never open again so your disk stays lean.",
+    ],
+  },
+  {
+    version: "0.123.0",
+    date: "2026-11-30",
+    items: [
+      "Say hello to the brand new `Studio`. I rebuilt GG Coder around a session sidebar that shows every project, chat, goal and video at a glance, with live marks telling you what is working, what needs you and what is done. Pin your favourites, rename sessions, archive the clutter, and hide the whole thing with `Cmd/Ctrl+B` when you want room to think.",
+      "Jump between sessions without stopping anything. Click another session and the one you left keeps working in the `background`, its ring still turning, ready to pick back up right where it is. Deleted sessions go to a safe trash folder, so nothing is ever truly gone by accident.",
+      "Home got a gorgeous new look: a turning ASCII crystal over a dissolving title, your project critters pacing below it, and smart cards that pick up right where you left off. Even the installer wears the new style now.",
+      "Editors that talk to GG Coder over `ACP` can now list your project's tasks and run one with a single click, each in a fresh, focused context.",
+    ],
+  },
+  {
+    version: "0.122.0",
+    date: "2026-11-28",
+    items: [
+      "The `Live preview` chat is now a proper little window tucked into the bottom-right corner of your app. It wears the same title bar, project colour and glow as GG Coder itself, your page scrolls and clicks freely around it, and if you minimise it, it stays minimised through every refresh.",
+      "Show me instead of telling me. Paste a screenshot, drop in a file or hit the paperclip right inside the `Live preview` chat, and your images show up as thumbnails in the conversation, exactly like in the app.",
+      "Open your app in as many browser tabs as you like. Every tab now gets its own `Live preview` chat, so a fix you are making on one page never spills into another.",
+    ],
+  },
+  {
+    version: "0.121.2",
+    date: "2026-11-27",
+    items: [
+      "Your `Security audit` just got a serious upgrade. I now hunt the bugs that actually cost small teams money: unsigned webhooks, coupons and credits spent twice, private pages a CDN can cache for strangers, and sign-ins that hijack accounts by email. Anything I cannot prove from your code alone goes on a separate `needs validation` list with the exact check to run, so your report stays real findings only.",
+      "Running me on your `Claude` sign-in? You now watch files take shape live as I write them, just like on every other model.",
+    ],
+  },
+  {
+    version: "0.121.1",
+    date: "2026-11-27",
+    items: [
+      'I finally learned when to just talk. While you are asking questions or thinking out loud, I answer and let you lead: no surprise `question cards`, no "want me to...?" nudges and no jumping into `plan mode` before you are ready. You decide when it is time to build.',
+    ],
+  },
+  {
+    version: "0.121.0",
+    date: "2026-11-24",
+    items: [
+      "Every window can now live on its own branch. Open the `Branches` tab in the Git panel and pick one: if another window shares the folder, I give this window its own worktree with your `.env` files copied over, so nobody steps on anyone. Home lists your worktrees, and I always ask before removing one that would lose work.",
+      "Long sessions just got cheaper. When you steer me `mid-run`, I keep going instead of re-sending the whole conversation, and I stopped warming up history that was about to be trimmed anyway. Less waste on every big chat.",
+      "I moved GG onto `Node 24` and upgraded my PDF reader, so documents full of images and Asian-language text come through cleaner, and TypeScript checks now run on the newest language server.",
+      "No more endless spinners. If the engine ever gets stuck, the app lets go after `5 minutes` instead of waiting forever, and Settings opens snappier because the `About` page only loads when you visit it.",
+      "After a long chat gets compacted, I still remember the calls you made when I asked you questions, and I never mistake `Autopilot` answers for your own.",
+    ],
+  },
+  {
+    version: "0.120.0",
+    date: "2026-11-23",
+    items: [
+      "`GLM-5.4` just landed and it is now your default GLM. Connect a `GLM Coding Plan` key and it runs on your plan, writing about half again as fast as 5.3 and reading your screenshots by itself. Pay-per-token Z.AI keys still work too, and the picker greys out whichever model your key can't run, so nothing fails by surprise.",
+      "GLM sessions start lighter. On GLM-5.4 and 5.3-Flash I skip the extra Z.AI helper servers entirely and use my own web search and fetch tools, so there is less to launch and less clutter for the model.",
+      "GLM-5.3 keeps working after Z.AI changed it under the hood. It now only takes `low`, `high` or `max` thinking, so I offer exactly those and quietly fix any older setting instead of letting it error.",
+      "The browser tool fixes itself after updates. If its Chromium build goes missing, I download the right one the first time you need it instead of failing.",
+    ],
+  },
+  {
+    version: "0.119.0",
+    date: "2026-11-22",
+    items: [
+      "Your chat input is calm again. I removed the `cache may have expired` strip that kept nagging you after every restart and model switch. Compacting early never actually saved you anything there, so I now quietly trim old tool output on my own and leave your input alone.",
+      "Skills from your other coding agents now just work. I read the shared `.agents/skills` folders that Codex, Amp and friends use, and a skill marked manual-only stays put until you ask for it by name. Your own `.gg/skills` still win if two share a name.",
+      "My built-in safety skills got a fresh brain for December. They know the newest privacy and AI rules landing in the next few weeks, the new `OWASP 2026` AI security list and `Postgres 19`, so the guardrails I build into your app match today, not last month.",
+    ],
+  },
+  {
+    version: "0.118.0",
+    date: "2026-11-21",
+    items: [
+      '`Continue with ChatGPT` now works with every ChatGPT account and workspace you have. Pick `Use a different account or workspace` and I set GG Coder up for it, instead of hitting the old "only available to members of its workspace" wall.',
+      "The activity bar got a glow-up. Every step now has its own pixel glyph, from thinking to editing to running checks, and your token count is exact and rolls up live, like `25,734 tok`. The timer and token boxes never jump around, and a tick only shows when checks actually passed.",
+      "Speed-up jobs finish way sooner. When you ask me to make slow code fast, I now prove the new version matches on thousands of small inputs instead of re-running your slow original for minutes. My speed-up benchmark task usually took `150s` and now mostly wraps in under a minute.",
+      "`MiMo UltraSpeed` now runs on your Xiaomi Token Plan. Pro and Max plans use it at `10x` credits, and API Credits still work as a fallback.",
+      "Light mode now wears `Racing Red` to match dark mode, with deeper red text that stays easy to read on every surface.",
+      "Linux updates on Fedora and other `.rpm` installs just work again. I install them myself now, so newer RPM versions stop refusing the update.",
+    ],
+  },
+  {
+    version: "0.117.1",
+    date: "2026-11-20",
+    items: [
+      "The helpers GG Coder sends off now think as hard as you set it to. They used to drop to the `lowest` thinking level whatever you picked, so research, reviews and side tasks now get the same brainpower as your main chat.",
+      "`/commit` reviews are the real deal now. The reviewer reads every line of your changes and has to list each file it checked before it can call things clear. I put it through a change that used to sail through in `6 seconds`, and it caught a real bug.",
+      "Ask me a question and you get the full answer first. If I need to ask you something back, it comes after the answer, so you always have what you need to pick.",
+    ],
+  },
+  {
+    version: "0.117.0",
+    date: "2026-11-19",
+    items: [
+      "GG Coder now tests your app in a real `browser`. It opens your dev server, clicks through, fills in forms, checks the results and grabs screenshots in a single go, and any console errors or failed requests get flagged automatically. I tuned it so a whole flow takes about `half the turns` it used to, so you get a checked, working UI back faster.",
+    ],
+  },
+  {
+    version: "0.116.0",
+    date: "2026-11-18",
+    items: [
+      "Google's Gemini 4 family is here. `Gemini 4 Hydrogen` is the fast everyday one (free tier too), `Gemini 4 Argon` and `Gemini 4 Carbon` bring the heavy reasoning, and all three read a `1M` token window with images and video. `Gemini 3.6 Flash` joins them as the new Flash, so add your Gemini key and pick one.",
+    ],
+  },
+  {
+    version: "0.115.0",
+    date: "2026-11-18",
+    items: [
+      "OpenAI's newest brains just landed. `GPT-6.2 Astra` is their most capable model yet, now cheaper to run, and `GPT-6.2 Sol` is your new OpenAI default for everyday coding. Both come with Fast mode and the full reasoning dial up to `ultra`, so just pick them and go.",
+      "Hit a ChatGPT usage wall that made no sense? I fixed that. ChatGPT lets you cap how much GG Coder can use, and when that cap stops you I now say so plainly and give you a `Manage usage` button that takes you straight to the switch. One click and you're coding again.",
+    ],
+  },
+  {
     version: "0.114.0",
     date: "2026-11-17",
     items: [

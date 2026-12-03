@@ -25,9 +25,8 @@ vi.mock("./agent", () => ({
   setProjectHidden: vi.fn(),
   waitForReady: vi.fn(),
 }));
-vi.mock("./RadioButton", () => ({ RadioButton: () => <button>Radio</button> }));
-vi.mock("./WindowLayoutButton", () => ({ WindowLayoutButton: () => <button>Windows</button> }));
 vi.mock("./NewProjectModal", () => ({ NewProjectModal: () => null }));
+vi.mock("./ProjectWorktrees", () => ({ ProjectWorktrees: () => null }));
 
 const getSettingsMock = vi.mocked(getSettings);
 const importTranscriptMock = vi.mocked(importTranscript);
@@ -255,5 +254,12 @@ describe("ProjectPicker returning from a session", () => {
     render(<ProjectPicker onChosen={vi.fn()} initialProjectPath="/Users/dev/gone" />);
     expect(await screen.findByText("Choose a project")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open existing" })).toBeTruthy();
+  });
+});
+
+describe("ProjectPicker header", () => {
+  it("has no window arrange button on the project list", async () => {
+    await renderProjectList([PROJECT]);
+    expect(screen.queryByRole("button", { name: /arrange/i })).toBeNull();
   });
 });

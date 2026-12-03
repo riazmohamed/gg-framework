@@ -70,6 +70,7 @@ import { formatUserError } from "./utils/error-handler.js";
 import type { Message, Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 import type { ThemeName } from "./ui/theme/theme.js";
 import { AuthStorage, readStoredBaseUrlSync } from "./core/auth-storage.js";
+import { apiKeyStorageKeys } from "@abukhaled/gg-core";
 import { SessionManager, type TurnMetricPayload } from "./core/session-manager.js";
 import { importForeignSession } from "./core/foreign-session-import.js";
 import { ensureAppDirs, getAppPaths, loadSavedSettings, projectScopeAllowed } from "./config.js";
@@ -106,7 +107,7 @@ import {
   getModelsForProvider,
   isPaidModel,
 } from "./core/model-registry.js";
-import { MCPClientManager, getAllMcpServers } from "./core/mcp/index.js";
+import { MCPClientManager, getAllMcpServers, usesZaiMcpServers } from "./core/mcp/index.js";
 import { runLogin, runLogout, runDoctor } from "./cli/auth.js";
 import { runMcp } from "./cli/mcp.js";
 import { runLocal } from "./cli/local.js";
@@ -192,7 +193,7 @@ function printHelp(): void {
       "--provider <name>",
       "AI provider (anthropic, xiaomi, openai, gemini, glm, moonshot, minimax, deepseek, openrouter, sakana, xai)",
     ],
-    ["--model <name>", "Model to use (e.g. claude-sonnet-5, gpt-6-astra)"],
+    ["--model <name>", "Model to use (e.g. claude-sonnet-5, gpt-6.2-astra)"],
     ["--max-turns <n>", "Maximum agent turns per prompt"],
     ["--system-prompt <text>", "Replace the system prompt entirely"],
     ["--agent-prompt <text>", "Sub-agent body composed with tools/context/environment"],
@@ -429,9 +430,9 @@ function main(): void {
   const provider: Provider = saved.provider ?? "anthropic";
 
   function getHardcodedDefault(p: string): string {
-    if (p === "openai") return "gpt-6.1-sol";
+    if (p === "openai") return "gpt-6.2-sol";
     if (p === "gemini") return "gemini-3.1-flash-lite";
-    if (p === "glm") return "glm-5.3";
+    if (p === "glm") return "glm-5.4";
     if (p === "moonshot") return "kimi-k3";
     if (p === "minimax") return "MiniMax-M3.1-Flash";
     if (p === "deepseek") return "deepseek-v4-pro";
@@ -554,8 +555,8 @@ async function runInkTUI(opts: {
   // refresh token (preferredProvider expired) doesn't crash startup — we
   // fall back to whichever other provider actually resolved. Keyed by
   // auth-storage key (not always the provider id) — e.g. Xiaomi splits into
-  // "xiaomi" (Token Plan) and "xiaomi-credits" (API Credits, required for
-  // mimo-v2.6-pro-ultraspeed) since a user may hold either or both.
+  // "xiaomi" (Token Plan) and "xiaomi-credits" (API Credits) since a user may
+  // hold either or both.
   const credentialsByProvider: Record<
     string,
     { accessToken: string; accountId?: string; baseUrl?: string }
@@ -725,6 +726,7 @@ async function runInkTUI(opts: {
     clearReadTracker,
     lspManager,
     debugManager,
+    browserManager,
     subAgentManager,
   } = await createTools(cwd, {
     agents,
@@ -758,8 +760,11 @@ async function runInkTUI(opts: {
   let initialMcpConnectPromise: Promise<AgentTool[]> | undefined;
   const connectInitialMcpTools = async (): Promise<AgentTool[]> => {
     initialMcpConnectPromise ??= (async () => {
-      const providerApiKey =
-        provider === "glm" ? credentialsByProvider["glm"]?.accessToken : undefined;
+      const providerApiKey = usesZaiMcpServers(provider, model)
+        ? apiKeyStorageKeys("glm")
+            .map((key) => credentialsByProvider[key]?.accessToken)
+            .find(Boolean)
+        : undefined;
       const servers = await getAllMcpServers(provider, providerApiKey, cwd, {
         allowProjectScope: projectScopeAllowed(
           savedSettings.trustProjectMcpServers,
@@ -806,6 +811,8 @@ async function runInkTUI(opts: {
     processManager.shutdownAll();
     lspManager?.shutdownAll();
     debugManager?.shutdown();
+    // Playwright also kills its browsers on exit; this covers a normal close.
+    void browserManager?.shutdown();
     mcpManager.dispose().catch(() => {});
   });
 
@@ -1150,9 +1157,9 @@ async function runSessions(): Promise<void> {
   const provider: Provider = saved2.provider ?? "anthropic";
 
   function getDefault(p: string): string {
-    if (p === "openai") return "gpt-6.1-sol";
+    if (p === "openai") return "gpt-6.2-sol";
     if (p === "gemini") return "gemini-3.1-flash-lite";
-    if (p === "glm") return "glm-5.3";
+    if (p === "glm") return "glm-5.4";
     if (p === "moonshot") return "kimi-k3";
     if (p === "minimax") return "MiniMax-M3.1-Flash";
     if (p === "deepseek") return "deepseek-v4-pro";

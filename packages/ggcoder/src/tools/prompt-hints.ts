@@ -22,7 +22,9 @@ export const TOOL_PROMPT_HINTS: Record<string, string> = {
   web_fetch: "Fetch URLs/PDFs.",
   task_output: "Process output.",
   task_stop: "Stop a process.",
-  screenshot: "Screenshot/click UI.",
+  // Names the cues a request gives ("test", "click", "screenshot") so tool_search finds it.
+  browser:
+    "Real browser: test a web app by script (open, click, fill, check, screenshot) with console and network errors reported.",
   debug: "Node debugger.",
   send_message: "Steer a child.",
   followup_task: "Re-task a child.",
@@ -89,7 +91,7 @@ export const TOOL_STEERING_CLAUSES: ReadonlyArray<{
   {
     // Planning costs a review round-trip, so it is for work that needs it.
     needs: ["enter_plan"],
-    text: "Call `enter_plan` first only when the request needs research and careful step-by-step work (several files, real risk, or an unclear approach). Go straight to work on small or clear changes; planning slows them down.",
+    text: "Call `enter_plan` first only when the request needs research and careful step-by-step work (several files, real risk, or an unclear approach). Go straight to work on small or clear changes; planning slows them down. Never while the user is still asking or discussing.",
   },
   {
     needs: ["read", "grep"],
@@ -134,6 +136,7 @@ export function buildToolSteering(activeTools: readonly string[], posixShell = t
 export const BUILTIN_TOOL_NAMES: readonly string[] = [
   "ask_user",
   "bash",
+  "browser",
   "checklist",
   "debug",
   "edit",
@@ -147,7 +150,6 @@ export const BUILTIN_TOOL_NAMES: readonly string[] = [
   "list_agents",
   "ls",
   "read",
-  "screenshot",
   "send_message",
   "skill",
   "source_path",

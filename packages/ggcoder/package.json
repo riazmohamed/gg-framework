@@ -1,6 +1,6 @@
 {
   "name": "@abukhaled/ogcoder",
-  "version": "5.103.0",
+  "version": "6.4.0",
   "type": "module",
   "description": "The engine and CLI behind the GG Coder desktop app: a lean coding agent for Claude, ChatGPT, Grok, Kimi, 12 providers and local models.",
   "author": "Ken Kai",
@@ -16,7 +16,7 @@
   ],
   "license": "AGPL-3.0-only",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "repository": {
     "type": "git",
@@ -91,6 +91,10 @@
       "import": "./dist/ui/login.js",
       "types": "./dist/ui/login.d.ts"
     },
+    "./mcp": {
+      "import": "./dist/core/mcp/index.js",
+      "types": "./dist/core/mcp/index.d.ts"
+    },
     "./models": {
       "import": "./dist/core/model-registry.js",
       "types": "./dist/core/model-registry.d.ts"
@@ -123,17 +127,17 @@
     "bench:context": "tsx src/core/context-policy-benchmark.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.82",
-    "@anthropic-ai/claude-agent-sdk": "0.3.321",
+    "@anthropic-ai/sandbox-runtime": "0.0.83",
+    "@anthropic-ai/claude-agent-sdk": "0.3.329",
     "@kenkaiiii/agent-home-sdk": "^0.3.8",
     "@abukhaled/gg-agent": "workspace:*",
     "@abukhaled/gg-ai": "workspace:*",
     "@abukhaled/gg-core": "workspace:*",
     "@modelcontextprotocol/client": "^2.4.0",
-    "chalk": "^5.6.2",
+    "chalk": "^6.0.1",
     "diff": "^8.0.4",
     "fast-glob": "^3.3.3",
-    "ignore": "^7.0.14",
+    "ignore": "^7.0.16",
     "ink": "npm:@kenkaiiii/ink@6.8.0-gg.2",
     "lowlight": "^3.3.0",
     "marked": "^15.0.12",
@@ -144,7 +148,7 @@
     "strip-ansi": "^7.2.0",
     "tslib": "2.9.1",
     "typescript": "^6.0.3",
-    "typescript-language-server": "^5.3.0",
+    "typescript-language-server": "^6.1.0",
     "wrap-ansi": "^10.0.2",
     "zod": "^4.6.7"
   },
@@ -154,10 +158,10 @@
     "hyperframes": "0.8.82",
     "linkedom": "^0.18.15",
     "ogg-opus-decoder": "^1.6.13",
-    "playwright": "^1.65.0",
+    "playwright": "^1.65.1",
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2",
-    "unpdf": "^1.6.2"
+    "unpdf": "^2.2.1"
   },
   "devDependencies": {
     "@types/hast": "^3.0.4",

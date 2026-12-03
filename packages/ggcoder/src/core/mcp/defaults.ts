@@ -1,6 +1,7 @@
 import type { Provider } from "@abukhaled/gg-ai";
 import type { MCPServerConfig } from "./types.js";
 import { loadServers } from "./store.js";
+import { getModel } from "../model-registry.js";
 
 /** Servers every provider gets. Real-code research is the native `steroids`
  *  tool now, so kencode-search is gone; the branch-only grep.app server stays
@@ -10,6 +11,16 @@ export const DEFAULT_MCP_SERVERS: MCPServerConfig[] = [
   // grep.app public GitHub code search — fallback evidence source for /compare.
   { name: "grep", url: "https://mcp.grep.app", timeout: 60_000 },
 ];
+
+/**
+ * Whether a session on this model gets Z.AI's bundled servers. Only GLM models
+ * without native image input need them (GLM-5.3, for zai_vision); GLM-5.4 and
+ * 5.3-Flash read images themselves and use the built-in web_search, web_fetch
+ * and steroids tools instead. An unknown GLM id keeps the servers.
+ */
+export function usesZaiMcpServers(provider: Provider, model: string): boolean {
+  return provider === "glm" && getModel(model)?.supportsImages !== true;
+}
 
 /**
  * Get MCP servers for a specific provider.

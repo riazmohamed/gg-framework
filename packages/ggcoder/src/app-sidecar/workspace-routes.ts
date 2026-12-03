@@ -1,8 +1,15 @@
+import fs from "node:fs";
 import type http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { sessionToMarkdown, defaultExportFilename } from "../core/session-export.js";
 import { discoverProjects } from "../core/project-discovery.js";
+import { listWorktrees } from "./worktrees.js";
 import { goalsRoot } from "../core/goals-store.js";
+import { CHAT_FOLDER_NAME } from "../chat-agents/shared.js";
+
+/** GG Motion's video workspace inside the projects root (gg-app's motion-workspace.ts). */
+const MOTION_FOLDER_NAME = "GG Motion";
 import { listSidecarSessions } from "../app-sidecar-sessions.js";
 import { log } from "../core/logger.js";
 import { readBody, json } from "./http.js";
@@ -10,6 +17,23 @@ import { parseToolDetail } from "./history.js";
 import { searchProjectFiles } from "./file-search.js";
 import { loadAppSettings, updateAppSettings } from "./app-settings.js";
 import type { SessionRouteContext } from "./route-context.js";
+
+/**
+ * The OS temp folders, as written and as resolved (macOS's /var is /private/var).
+ * Benchmarks and scripts run sessions in fresh scratch dirs there; listed as
+ * projects, a removed one is replaced by its near-identical twin.
+ */
+export function tempRoots(): string[] {
+  const roots = [os.tmpdir(), ...(process.platform === "win32" ? [] : ["/tmp"])];
+  const all = roots.flatMap((root) => {
+    try {
+      return [root, fs.realpathSync(root)];
+    } catch {
+      return [root];
+    }
+  });
+  return [...new Set(all.map((root) => path.resolve(root)))];
+}
 
 export function handleWorkspaceRoutes(
   ctx: SessionRouteContext,
@@ -99,7 +123,20 @@ export function handleWorkspaceRoutes(
           extraRoots: projectRoots,
           hiddenPaths: hiddenProjects,
           // Goal workspaces have their own list; they are not coding projects.
-          excludeRoots: [goalsRoot(ctx.paths.agentDir)],
+          // GG-made worktrees are listed under their project, not as projects.
+          // Chat's and Motion's folders have their own lists too, however
+          // they were found (a scan skips them by name; old sessions don't).
+          excludeRoots: [
+            goalsRoot(ctx.paths.agentDir),
+            path.join(ctx.paths.agentDir, "worktrees"),
+            ...(projectsRoot
+              ? [
+                  path.join(projectsRoot, CHAT_FOLDER_NAME),
+                  path.join(projectsRoot, MOTION_FOLDER_NAME),
+                ]
+              : []),
+            ...tempRoots(),
+          ],
         }),
       )
       .then((projects) => json(res, 200, { projects }))
@@ -122,7 +159,17 @@ export function handleWorkspaceRoutes(
     // An omitted chatAgent means coding history; chat callers identify one
     // agent or request the combined, recency-sorted "all" listing; the
     // reserved value "motion" lists Motion sessions.
-    void listSidecarSessions(target, requestedAgent, ctx.paths.sessionsDir)
+    // A project's GG-made worktrees are not projects of their own: their
+    // conversations (moved there from the branch picker) are listed here.
+    const worktrees = requestedAgent
+      ? Promise.resolve([])
+      : listWorktrees(target, path.join(ctx.paths.agentDir, "worktrees"))
+          .then((list) => (list?.worktrees ?? []).filter((w) => w.managed).map((w) => w.path))
+          .catch(() => []);
+    void worktrees
+      .then((cwds) =>
+        listSidecarSessions(target, requestedAgent, ctx.paths.sessionsDir, undefined, cwds),
+      )
       .then((sessions) => json(res, 200, { sessions }))
       .catch(() => json(res, 200, { sessions: [] }));
     return true;

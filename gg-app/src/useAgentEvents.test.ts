@@ -19,13 +19,11 @@ import { listModels } from "./agent";
 import { playSound } from "./sounds";
 import { useAgentEvents, type AgentEventsDeps } from "./useAgentEvents";
 import { createLiveTextStore } from "./live-text";
+import * as planSteps from "./plan-steps";
 import type { Item } from "./App";
 import type { AgentState, SidecarEvent } from "./agent";
-import type { LiveToolEntry } from "./LiveToolPanel";
-import { collectFloorAgents, type CritterGroup } from "./CritterFloor";
-import { collectWorldAgents, goalViewFor } from "./goal-world-agents";
-import { buildFarm } from "./goal-farm-map";
-import { createFarmWorld, stepFarm, syncFarm } from "./goal-farm-sim";
+import type { LiveToolEntry } from "./transcript-item";
+import { collectFloorAgents, type CritterGroup } from "./floor-agents";
 import { EMPTY_TALLY, floorPhase, tallyGoal } from "./goal-progress";
 
 const ev = (type: string, data: Record<string, unknown> = {}): SidecarEvent =>
@@ -118,6 +116,7 @@ function setup(
     planTotalRef: { current: 0 },
     planReviewPathRef: { current: null },
     pendingPlanTotalRef: { current: null },
+    pendingPlanDecisionRef: { current: null },
     stickToBottomRef: { current: true },
     liveText: createLiveTextStore(),
   };
@@ -156,6 +155,28 @@ describe("useAgentEvents", () => {
         kind: "user",
         text: "Change to Spanish Latte",
         attachments: [{ kind: "file", name: "<h2> Iced latte" }],
+      }),
+    ]);
+  });
+
+  it("shows files pasted into the live preview chat on its bubble, even with no text", () => {
+    const { hook, getItems } = setup();
+    act(() =>
+      hook.result.current.handleEvent(
+        ev("live_preview_prompt", {
+          text: "",
+          element: null,
+          queued: false,
+          images: ["data:image/png;base64,iVBORw0K", "javascript:alert(1)"],
+          attachments: [{ kind: "file", name: "spec.pdf" }],
+        }),
+      ),
+    );
+    expect(getItems()).toEqual([
+      expect.objectContaining({
+        kind: "user",
+        images: ["data:image/png;base64,iVBORw0K"],
+        attachments: [{ kind: "file", name: "spec.pdf" }],
       }),
     ]);
   });
@@ -637,44 +658,18 @@ describe("useAgentEvents", () => {
     expect(deps.setDoneStatus).toHaveBeenLastCalledWith(null);
   });
 
-  describe("cold-cache notice status", () => {
-    const expired = {
-      sessionId: "old",
-      provider: "anthropic",
-      ttlMs: 300_000,
-      confidence: "documented",
-      ttlSource: "test",
-      lastRequestAt: 1,
-      expiresAt: 300_001,
-      expired: true,
-      reason: "idle",
-      prefixTokens: 358_000,
-      minTokens: 40_000,
-      notable: true,
-      estimatedExtraCostUsd: null,
-    } as unknown as NonNullable<AgentState["cacheExpiry"]>;
-
-    it("clears the previous chat's status when a fresh session starts", () => {
-      const { hook, getState } = setup(() => false, { cacheExpiry: expired });
-
-      act(() => hook.result.current.handleEvent(ev("session_reset")));
-
-      expect(getState()?.cacheExpiry).toBeNull();
+  it("drops the old session's title and file on a new session, and learns the new file", () => {
+    const { hook, getState } = setup(undefined, {
+      sessionTitle: "hi there",
+      sessionPath: "/s/old.jsonl",
     });
 
-    it("applies live cache_expiry pushes, including null", () => {
-      const { hook, getState } = setup();
+    act(() => hook.result.current.handleEvent(ev("session_reset")));
+    expect(getState()?.sessionTitle).toBeUndefined();
+    expect(getState()?.sessionPath).toBe("");
 
-      act(() =>
-        hook.result.current.handleEvent({ type: "cache_expiry", data: expired } as SidecarEvent),
-      );
-      expect(getState()?.cacheExpiry).toEqual(expired);
-
-      act(() =>
-        hook.result.current.handleEvent({ type: "cache_expiry", data: null } as SidecarEvent),
-      );
-      expect(getState()?.cacheExpiry).toBeNull();
-    });
+    act(() => hook.result.current.handleEvent(ev("extras", { sessionPath: "/s/new.jsonl" })));
+    expect(getState()?.sessionPath).toBe("/s/new.jsonl");
   });
 
   it("refreshes branch and uncommitted-file count from workspace extras", () => {
@@ -1315,6 +1310,32 @@ describe("useAgentEvents", () => {
     expect([...deps.planDoneRef.current].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
+  it("skips the plan-marker scan while no plan is being tracked", () => {
+    const scan = vi.spyOn(planSteps, "findCompletedSteps");
+    const { hook, deps } = setup();
+    try {
+      act(() => {
+        hook.result.current.handleEvent(ev("text_delta", { text: "Step 1 done. [DONE:1]" }));
+      });
+      // The scan reads everything the run has written so far; with no plan
+      // total there is no step to mark, so it must not run at all.
+      expect(scan).not.toHaveBeenCalled();
+      expect(deps.planDoneRef.current.size).toBe(0);
+
+      // A plan can be accepted mid-run: from then on the scan resumes over the
+      // whole run text, markers from before it included.
+      deps.planTotalRef.current = 3;
+      act(() => {
+        hook.result.current.handleEvent(ev("text_delta", { text: " On to step 2." }));
+      });
+      expect(scan).toHaveBeenCalledOnce();
+      expect(scan).toHaveBeenCalledWith("Step 1 done. [DONE:1] On to step 2.");
+      expect([...deps.planDoneRef.current]).toEqual([1]);
+    } finally {
+      scan.mockRestore();
+    }
+  });
+
   it("uses sidecar plan progress as the authoritative live-file snapshot", () => {
     const { hook, deps } = setup();
     deps.planTotalRef.current = 2;
@@ -1483,21 +1504,94 @@ describe("useAgentEvents", () => {
       { toolCallId: "new-agent", status: "starting" },
     ]);
   });
+
+  describe("tool_call_update", () => {
+    function openSubagentGroup() {
+      const opened = setup();
+      act(() =>
+        opened.hook.result.current.handleEvent(
+          ev("tool_call_start", {
+            toolCallId: "agent-1",
+            name: "subagent",
+            args: { agent: "owl" },
+          }),
+        ),
+      );
+      return opened;
+    }
+
+    const update = (hook: ReturnType<typeof setup>["hook"], payload: unknown): void => {
+      act(() =>
+        hook.result.current.handleEvent(
+          ev("tool_call_update", { toolCallId: "agent-1", update: payload }),
+        ),
+      );
+    };
+
+    const owl = (items: Item[]) => {
+      const group = items.find((item) => item.kind === "subagent_group");
+      return group?.kind === "subagent_group" ? group.agents[0] : undefined;
+    };
+
+    it("leaves the transcript as it is for progress from a tool outside the group", () => {
+      const { hook, getItems } = openSubagentGroup();
+      const before = getItems();
+      // A shell command reports every stdout chunk this way, and the last
+      // sub-agent group stays the active one for the rest of the run.
+      act(() =>
+        hook.result.current.handleEvent(
+          ev("tool_call_update", {
+            toolCallId: "bash-7",
+            update: { type: "bash_progress", output: "built in 3s\n", totalBytes: 14 },
+          }),
+        ),
+      );
+      expect(getItems()).toBe(before);
+    });
+
+    it("ignores a repeated update that changes nothing", () => {
+      const { hook, getItems } = openSubagentGroup();
+      const progress = {
+        toolUseCount: 2,
+        currentActivity: "reading auth.ts",
+        tokenUsage: { input: 10, output: 3 },
+      };
+      update(hook, progress);
+      expect(owl(getItems())).toMatchObject({
+        toolUseCount: 2,
+        activities: ["reading auth.ts"],
+        tokenUsage: { input: 10, output: 3 },
+      });
+      const applied = getItems();
+      update(hook, progress);
+      expect(getItems()).toBe(applied);
+    });
+
+    it("applies what is new in an update and keeps the rest of the row", () => {
+      const { hook, getItems } = openSubagentGroup();
+      update(hook, { toolUseCount: 1, currentActivity: "listing files" });
+      update(hook, { toolUseCount: 2, currentActivity: "listing files" });
+      update(hook, { toolUseCount: 3, currentActivity: "reading auth.ts" });
+      // No activity in this one: the feed stays as it was.
+      update(hook, { toolUseCount: 4 });
+      expect(owl(getItems())).toMatchObject({
+        toolUseCount: 4,
+        activities: ["listing files", "reading auth.ts"],
+      });
+    });
+  });
 });
 
-describe("goal start to workers on the farm", () => {
-  it("opens Workers when the goal starts, and walks each spawned worker to its work", async () => {
+describe("goal start to the header's counts", () => {
+  it("starts the goal, and counts each spawned worker's work", async () => {
     // The whole chain after "Start the goal now", from the sidecar's events:
-    // goal_state flips the window to Workers (the chat stays one switch
-    // away), and every worker GG Goals spawns becomes a critter at the
-    // station for the tool it's using.
+    // goal_state starts the goal, and every worker GG Goals spawns is counted
+    // in the header while it works and once it's done.
     const goal = { id: "g-1", name: "Ship it", needsKickoff: false, phase: "briefing" as const };
     const { hook, getItems, getState } = setup(() => false, { goal });
-    expect(goalViewFor(getState()?.goal, null).view).toBeNull();
 
     act(() => hook.result.current.handleEvent(ev("goal_state", { id: "g-1", phase: "active" })));
-    expect(goalViewFor(getState()?.goal, null)).toEqual({ activeGoalId: "g-1", view: "workers" });
-    expect(goalViewFor(getState()?.goal, "g-1").view).toBe("chat");
+    expect(getState()?.goal?.phase).toBe("active");
     // Another goal's event changes nothing.
     act(() =>
       hook.result.current.handleEvent(ev("goal_state", { id: "other", phase: "briefing" })),
@@ -1554,28 +1648,10 @@ describe("goal start to workers on the farm", () => {
       "bash: pnpm test",
     ]);
 
-    const agents = collectWorldAgents({
-      running: true,
-      liveTools: [],
-      waitingOnUser: false,
-      workers,
-    });
-    expect(agents.slice(1).map((a) => [a.kind, a.status])).toEqual([
-      ["read", "working"],
-      ["edit", "working"],
-      ["run", "working"],
-    ]);
-    const world = createFarmWorld(buildFarm(), () => 0.5);
-    for (let t = 0; t <= 40_000; t += 100) {
-      syncFarm(world, agents, t);
-      stepFarm(world, t);
-    }
-    const stations = workers.map((w) => world.actors.get(w.key)?.station);
-    expect(stations).toEqual(["bookcase", "workbench", "machine"]);
+    expect(workers.map((w) => floorPhase(w.status))).toEqual(["working", "working", "working"]);
 
-    // One finishes ("completed": its task is done, kept for a follow-up). The
-    // same events that drive the open Workers view drop it at once: it walks
-    // off the farm and the header counts one fewer working, one done.
+    // One finishes ("completed": its task is done, kept for a follow-up): the
+    // header counts one fewer working, one done.
     act(() => {
       hook.result.current.handleEvent(
         ev("subagent_state", {
@@ -1599,18 +1675,8 @@ describe("goal start to workers on the farm", () => {
       after.map((w) => ({ key: w.key, phase: floorPhase(w.status) })),
     );
     expect([tally.working, tally.done]).toEqual([2, 1]);
-    const next = collectWorldAgents({
-      running: true,
-      liveTools: [],
-      waitingOnUser: false,
-      workers: after,
-    });
-    for (let t = 40_100; t <= 80_000; t += 100) {
-      syncFarm(world, next, t);
-      stepFarm(world, t);
-    }
-    expect(world.actors.has(workers[0]?.key ?? "")).toBe(false);
-    expect(world.actors.get(workers[1]?.key ?? "")?.state).toBe("working");
+    // The finished worker waits for a follow-up (counted done); the others work on.
+    expect(after.map((w) => floorPhase(w.status))).toEqual(["done", "working", "working"]);
   });
 });
 
@@ -1767,5 +1833,35 @@ describe("models_change", () => {
         }),
       ]);
     });
+  });
+});
+
+describe("ready frame after switching back to a session", () => {
+  it("restores the context meter, plan steps and queued messages", () => {
+    const { hook, deps } = setup();
+    const setContextTokens = vi.fn();
+    const setPlanTotal = vi.fn();
+    deps.setContextTokens = setContextTokens as unknown as AgentEventsDeps["setContextTokens"];
+    deps.setPlanTotal = setPlanTotal as unknown as AgentEventsDeps["setPlanTotal"];
+    hook.rerender();
+    const queued = [{ id: "q1", text: "and the tests" }];
+    act(() =>
+      hook.result.current.handleEvent(
+        ev("ready", {
+          provider: "anthropic",
+          model: "claude-opus-5-5",
+          cwd: "/tmp/proj",
+          running: true,
+          contextTokens: 42_000,
+          planProgress: { total: 3, completed: [1, 9] },
+          queued: { count: 1, messages: queued },
+        }),
+      ),
+    );
+    expect(setContextTokens).toHaveBeenCalledWith(42_000);
+    expect(setPlanTotal).toHaveBeenCalledWith(3);
+    expect(deps.planDoneRef.current).toEqual(new Set([1]));
+    expect(deps.setQueuedCount).toHaveBeenCalledWith(1);
+    expect(deps.setQueuedMessages).toHaveBeenCalledWith(queued);
   });
 });

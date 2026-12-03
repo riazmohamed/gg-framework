@@ -1,5 +1,129 @@
 # @kenkaiiii/gg-core
 
+## 6.4.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.4.0
+
+## 6.3.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.3.0
+
+## 6.2.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.2.2
+
+## 6.2.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.2.1
+
+## 6.2.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.2.0
+
+## 6.1.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.1.0
+
+## 6.0.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.0.2
+
+## 6.0.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@6.0.1
+
+## 6.0.0
+
+### Patch Changes
+
+- Updated dependencies [c1e0cd6]
+  - @kenkaiiii/gg-ai@6.0.0
+
+## 5.109.0
+
+### Minor Changes
+
+- ce3827c: **GLM-5.4 is here, with a GLM Coding Plan key route.** Z.AI now takes two kinds of key: a GLM Coding Plan key (Coding Plan endpoint, `api.z.ai/api/coding/paas/v4`, stored as `glm-coding`) and the existing pay-per-token Z.AI API key. Each endpoint now serves a different flagship: GLM-5.4 runs on the Coding Plan key only (the standard endpoint refuses it), and GLM-5.3 on the pay-per-token key only (the Coding Plan endpoint stopped serving it when 5.4 landed). GLM-5.3-Flash runs on either, plan key first. GLM-5.4 is the new GLM default; the model picker greys out whichever flagship your key can't run.
+
+  GLM-5.4 reads images natively (verified live), so its image attachments go inline instead of through the zai_vision MCP server, which GLM-5.3 still uses. It has a 1M context, all five thinking levels (low to max) and a max default. The Z.AI MCP servers (vision, web search, web reader, zread) now start only for GLM models that can't read images (GLM-5.3); GLM-5.4 and 5.3-Flash use GG Coder's own web_search, web_fetch and Steroids tools. Switching between those models reconnects the servers. When they do start, they use whichever GLM key is connected, Coding Plan first.
+
+  **GLM-5.3 thinking follows Z.AI's narrower ladder.** The endpoint now accepts only `low`, `high` and `max` for 5.3, and refuses to turn its thinking off. The picker offers those three; a saved `medium` or `xhigh` drops to the rung below; and "thinking off" no longer sends the rejected `disabled` toggle, matching Kimi K2.7.
+
+### Patch Changes
+
+- Updated dependencies [ce3827c]
+  - @kenkaiiii/gg-ai@5.109.0
+
+## 5.108.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@5.108.0
+
+## 5.107.0
+
+### Minor Changes
+
+- 1d64d55: Continue with ChatGPT now works with more than one ChatGPT account or workspace. Choosing "Use a different account or workspace" (or option 2 in `ggcoder login`) sets GG Coder up for another one instead of failing with "This app is only available to members of its workspace".
+
+### Patch Changes
+
+- Updated dependencies [1d64d55]
+  - @kenkaiiii/gg-ai@5.107.0
+
+## 5.106.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@5.106.1
+
+## 5.106.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@5.106.0
+
+## 5.105.0
+
+### Minor Changes
+
+- cecf292: Add Gemini 4 Hydrogen (`gemini-4-hydrogen`), Argon (`gemini-4-argon`) and Carbon (`gemini-4-carbon`), each with a 1M window, 64K output and image and video input, and Gemini 3.6 Flash (`gemini-3.6-flash`), which replaced 3.5 Flash. Gemini 3.1 Flash Lite stays the Gemini default. Gemini 4 and later get a thinking level instead of a token budget, the way Gemini 3 does (a budget 400s there).
+
+### Patch Changes
+
+- Updated dependencies [cecf292]
+  - @kenkaiiii/gg-ai@5.105.0
+
+## 5.104.0
+
+### Minor Changes
+
+- 7c90836: Replace GPT-6 Astra with GPT-6.2 Astra (`gpt-6.2-astra`) and GPT-6.1 Sol with GPT-6.2 Sol (`gpt-6.2-sol`), plus their Fast variants. Both have 1.05M context on the public Responses API (922K max input), 128K output and text+image input. Astra costs $8/$40 per MTok (cached input $0.40) and Sol $2/$10 (cached input $0.10). The 272K ChatGPT-plan window, the `low` default effort and the full ladder up to `ultra` carry over from the models they replace.
+
+  GPT-6.2 Sol is the new OpenAI default (registry, CLI, benchmarks). The login hub, footer names, READMEs, Fast mode, Ultra delegation and subagent policy now use the 6.2 ids. `gpt-6-astra` and `gpt-6.1-sol` are retired, so a saved session still on one falls back to the provider default on next start.
+
+### Patch Changes
+
+- Updated dependencies [7c90836]
+- Updated dependencies [7c90836]
+  - @kenkaiiii/gg-ai@5.104.0
+
 ## 5.103.0
 
 ### Patch Changes

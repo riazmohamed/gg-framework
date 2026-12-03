@@ -46,6 +46,17 @@ export interface SessionContext {
   openAsks: () => Array<{ id: string; questions: AskQuestion[] }>;
   /** Settle a question from the phone and close the window's card. */
   answerAsk: (id: string, result: AskUserResult) => boolean;
+  /**
+   * Holds state only in memory that closing it would lose: a plan awaiting
+   * review, plan mode, an accepted plan in progress, Ken replying, an open
+   * question, or `!` output waiting for the next message.
+   */
+  holdsState: () => boolean;
+  /**
+   * The folder this window reads git state from (a Goal window: its project
+   * folder, not the goal folder). Absent for contexts without git state.
+   */
+  gitDir?: () => string;
 }
 
 export interface HfPullState {

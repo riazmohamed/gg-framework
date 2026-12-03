@@ -101,7 +101,14 @@ import {
   registerRuntimeModels,
 } from "./core/model-registry.js";
 import { resolveStartOrFallback } from "./core/resolve-start.js";
-import { getGitBranch, getGitDirtyFileCount, isGitRepo } from "./utils/git.js";
+import { getGitBranch, getGitDirtyFileCount, isGitRepo, realpathNative } from "./utils/git.js";
+import {
+  anyOtherWindowBusyOnCheckout,
+  branchChangeNote,
+  countOtherWindowsOnCheckout,
+  checkoutRoot,
+  describeOtherWindows,
+} from "./core/shared-checkout-guard.js";
 import type { GitHubCI } from "./utils/github-ci.js";
 import type { ProjectHealthScan } from "./core/project-health-scan.js";
 import { scoreProjectHealth, type ProjectHealth } from "./core/project-health-score.js";
@@ -130,6 +137,7 @@ import { createAskUserTool } from "./tools/ask-user.js";
 import { createUsageService } from "./app-sidecar/usage.js";
 import { daemonReadBody, daemonJson, json } from "./app-sidecar/http.js";
 import { runJsonModeIfRequested } from "./app-sidecar/json-mode.js";
+import { createDetachedSessions } from "./app-sidecar/detached-sessions.js";
 import {
   type SseClient,
   type WorkspaceMode,
@@ -146,10 +154,10 @@ import {
 } from "./app-sidecar/app-settings.js";
 import { KEN_ALLOWED_TOOLS } from "./app-sidecar/ken-context.js";
 import { type ProgressManager, createProgressManager } from "./app-sidecar/progress-manager.js";
-import { createPollClient } from "./app-sidecar/poll.js";
 import { type TrophyManager, createTrophyManager } from "./app-sidecar/trophy-manager.js";
 import { localTrophyDate } from "./core/trophies/engine.js";
 import { handleSessionRoutes } from "./app-sidecar/session-routes.js";
+import { handleSessionFileRoutes } from "./app-sidecar/session-file-routes.js";
 import { handleGoalRoutes } from "./app-sidecar/goal-routes.js";
 import { readGitState, resolveGitCwd } from "./app-sidecar/git-target.js";
 import {
@@ -170,6 +178,15 @@ import { handleHistoryRoutes } from "./app-sidecar/history-routes.js";
 import { handlePromptRoutes } from "./app-sidecar/prompt-routes.js";
 import { handleTaskRoutes } from "./app-sidecar/task-routes.js";
 import { inboxDir, listInbox } from "./core/app-inbox.js";
+import { handleBranchRoutes, type BranchRouteContext } from "./app-sidecar/branch-routes.js";
+import { resolveResumeCheckout } from "./app-sidecar/git-branches.js";
+import {
+  WorktreeSetups,
+  mainCheckoutOf,
+  resolveSetupCommand,
+  setupNote,
+} from "./app-sidecar/worktrees.js";
+import { readCheckoutRecord } from "./core/checkout-record.js";
 import { handleRunControlRoutes } from "./app-sidecar/run-control-routes.js";
 import { handleAuthRoutes } from "./app-sidecar/auth-routes.js";
 import { handleIntegrationRoutes } from "./app-sidecar/integration-routes.js";
@@ -191,6 +208,8 @@ import { createAutopilotRunner } from "./app-sidecar/autopilot-runner.js";
 
 /** Limit for re-reading git state in the background when git missed the usual 2 s. */
 const SLOW_GIT_READ_TIMEOUT_MS = 15_000;
+/** How often a detached session is checked for having gone idle. */
+const DETACHED_SWEEP_MS = 1000;
 
 async function main(): Promise<void> {
   // Hidden persistent-worker dispatch must win before strict JSON/server parsing.
@@ -321,6 +340,15 @@ async function main(): Promise<void> {
   // request to its window's session via the `x-gg-session` header (and the
   // `?session=` query for the SSE /events stream).
   const sessions = new Map<string, SessionContext>();
+  // A window that moved into a worktree resumes its conversation in a new
+  // session there; this note (keyed by that conversation file) tells its agent.
+  const pendingMoveNotes = new Map<string, string>();
+  // New worktrees (real paths) whose setup runs once a window opens in them.
+  const pendingSetups = new Set<string>();
+  // Setups running (or still stopping) in new worktrees; removal waits on them.
+  const worktreeSetups = new WorktreeSetups();
+  // Chat rows for conversations that reopened somewhere new for their branch.
+  const pendingCheckoutNotices = new Map<string, string>();
 
   /**
    * Fan one frame out to every window.
@@ -359,6 +387,24 @@ async function main(): Promise<void> {
   /** Apply a saved MCP server change to every open window, no restart needed. */
   const syncMcpServer = (name: string) =>
     syncMcpServerAcross(sessions.values(), name, paths.settingsFile);
+  /** How many live windows other than `selfId` use the git checkout rooted at `root`. */
+  const otherWindowsOnCheckout = (root: string, selfId: string): Promise<number> =>
+    countOtherWindowsOnCheckout(
+      [...sessions.values()].map((ctx) => ({ id: ctx.id, gitDir: ctx.gitDir?.() ?? null })),
+      selfId,
+      root,
+    );
+  /** Whether a live window other than `selfId` on the checkout rooted at `root` is working. */
+  const otherWindowBusyOnCheckout = (root: string, selfId: string): Promise<boolean> =>
+    anyOtherWindowBusyOnCheckout(
+      [...sessions.values()].map((ctx) => ({
+        id: ctx.id,
+        gitDir: ctx.gitDir?.() ?? null,
+        isBusy: ctx.isBusy,
+      })),
+      selfId,
+      root,
+    );
   /** Whether any live window session in `cwd` is working right now. */
   const busyAt = (cwd: string): boolean => {
     const target = path.resolve(cwd);
@@ -438,8 +484,6 @@ async function main(): Promise<void> {
   // XP/rank progress — loaded once per daemon; awards fan out to every window.
   // Each frame is tagged `origin: true` only for the session that earned the
   // XP, so that window alone plays sounds/chips while the rest just re-render.
-  // Home's weekly poll (daemon-level; one random voter id in ~/.gg/poll.json).
-  const poll = createPollClient({ agentDir: paths.agentDir });
   const progress = await createProgressManager(paths.agentDir, (snapshot, originId) => {
     for (const ctx of sessions.values())
       ctx.broadcast("progress", { ...snapshot, origin: ctx.id === originId });
@@ -491,6 +535,12 @@ async function main(): Promise<void> {
         repoPolls,
         sessionIdsAt,
         busyAt,
+        otherWindowsOnCheckout,
+        otherWindowBusyOnCheckout,
+        pendingMoveNotes,
+        pendingSetups,
+        worktreeSetups,
+        pendingCheckoutNotices,
         syncMcpServer,
         // Phone control only follows real windows, never a live preview's session.
         onOfferedPlan: (plan) => {
@@ -534,6 +584,35 @@ async function main(): Promise<void> {
     if (!previewSessionIds.delete(id)) phone.sessionClosed(id);
     log("INFO", "app-sidecar", "session disposed", { id });
     await ctx.dispose().catch(() => {});
+  };
+
+  // Sessions a window switched away from mid-run keep working (detached-sessions.ts).
+  const detached = createDetachedSessions({
+    get: (id) => {
+      const ctx = sessions.get(id);
+      return (
+        ctx && {
+          ...ctx,
+          sessionPath: () => ctx.session.getState().sessionPath,
+          title: () => ctx.session.getSessionPreview(),
+          hasLiveProcesses: () =>
+            ctx.session.listBackgroundProcesses().some((p) => p.exitCode === null),
+        }
+      );
+    },
+    close: (id) => {
+      void livePreview.onSessionClosed(id);
+      void closeSession(id);
+    },
+    announce: (list) => broadcastAll("background_sessions", { sessions: list }),
+  });
+  let detachedSweep: NodeJS.Timeout | undefined;
+  const sweepDetached = (): void => {
+    detached.sweep();
+    if (detached.size === 0 && detachedSweep) {
+      clearInterval(detachedSweep);
+      detachedSweep = undefined;
+    }
   };
 
   // Live preview: one per window, each with its own session in the window's project.
@@ -616,13 +695,53 @@ async function main(): Promise<void> {
         }
         const mode = parseWorkspaceMode(body.mode);
         const chatAgent = parseChatAgentId(body.chatAgent);
-        const sessionCwd =
+        const requestedCwd =
           typeof body.cwd === "string" && body.cwd
             ? body.cwd
             : (process.env.GG_APP_CWD ?? process.cwd());
         const sessionPath =
           typeof body.sessionPath === "string" && body.sessionPath ? body.sessionPath : undefined;
+        // Still working in the background since a window left it: take it back.
+        const liveId = sessionPath ? detached.reattach(sessionPath, mode, chatAgent) : null;
+        const live = liveId ? sessions.get(liveId) : undefined;
+        if (live) {
+          log("INFO", "app-sidecar", "detached session reattached", { id: live.id });
+          daemonJson(res, 200, {
+            sessionId: live.id,
+            sessionPath: live.session.getState().sessionPath ?? null,
+            cwd: live.cwd,
+          });
+          return;
+        }
         try {
+          // A resumed conversation comes back where its branch is checked out,
+          // even if the project's folder has moved to another branch since. It
+          // never creates a worktree (hooks, setup) on its own; see resolveResumeCheckout.
+          let sessionCwd = requestedCwd;
+          if (
+            mode === "code" &&
+            sessionPath &&
+            !isGoalDir(goalsRoot(paths.agentDir), requestedCwd)
+          ) {
+            const record = await readCheckoutRecord(sessionPath);
+            if (record) {
+              const resumed = await resolveResumeCheckout(requestedCwd, record).catch(
+                (error: unknown) => {
+                  log("WARN", "app-sidecar", "resume checkout failed", { error: String(error) });
+                  return { cwd: requestedCwd, note: null, notice: null };
+                },
+              );
+              sessionCwd = resumed.cwd;
+              if (resumed.note) pendingMoveNotes.set(sessionPath, resumed.note);
+              if (resumed.notice) pendingCheckoutNotices.set(sessionPath, resumed.notice);
+              if (sessionCwd !== requestedCwd) {
+                log("INFO", "app-sidecar", "resuming on its recorded branch", {
+                  branch: record.branch,
+                  cwd: sessionCwd,
+                });
+              }
+            }
+          }
           const ctx = await openSession({ mode, chatAgent, cwd: sessionCwd, sessionPath });
           // The conversation file too, so the app can reopen this exact
           // session if the daemon restarts (a new session has no path yet
@@ -630,6 +749,7 @@ async function main(): Promise<void> {
           daemonJson(res, 200, {
             sessionId: ctx.id,
             sessionPath: ctx.session.getState().sessionPath ?? null,
+            cwd: sessionCwd,
           });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -640,9 +760,20 @@ async function main(): Promise<void> {
       return;
     }
 
-    // Dispose a session: DELETE /session/:id.
+    // Dispose a session: DELETE /session/:id. `?detach=1` (a window switching
+    // to another session) keeps a working one running in the background.
     if (method === "DELETE" && url.startsWith("/session/")) {
-      const id = decodeURIComponent(url.slice("/session/".length));
+      const [rawId, query = ""] = url.slice("/session/".length).split("?");
+      const id = decodeURIComponent(rawId ?? "");
+      if (new URLSearchParams(query).get("detach") === "1" && detached.detach(id)) {
+        log("INFO", "app-sidecar", "session detached while working", { id });
+        if (!detachedSweep) {
+          detachedSweep = setInterval(sweepDetached, DETACHED_SWEEP_MS);
+          detachedSweep.unref?.();
+        }
+        daemonJson(res, 200, { ok: true, detached: true });
+        return;
+      }
       // A closing window takes its live preview (and the preview's session) with it.
       void livePreview.onSessionClosed(id);
       void closeSession(id);
@@ -704,6 +835,24 @@ async function main(): Promise<void> {
       return;
     }
 
+    // Sessions still working with no window (see `detached`).
+    if (method === "GET" && url === "/sessions/background") {
+      daemonJson(res, 200, { sessions: detached.list() });
+      return;
+    }
+
+    // A listed session's file (rename, move to trash), open in a window or not.
+    if (
+      handleSessionFileRoutes(req, res, url, method, {
+        agentDir: paths.agentDir,
+        liveSessions: () =>
+          Array.from(sessions.values(), (ctx) => ({
+            path: ctx.session.getState().sessionPath ?? undefined,
+            rename: (title: string) => ctx.session.renameSession(title),
+          })),
+      })
+    )
+      return;
     // Keep-awake is app-wide (one OS assertion for every window), so its
     // setting lives at the daemon level and applies live to in-flight runs.
     if (method === "GET" && url === "/keep-awake") {
@@ -746,31 +895,6 @@ async function main(): Promise<void> {
     // Trophies are app-wide too: earned anywhere, shown in every window.
     if (method === "GET" && url === "/trophies") {
       daemonJson(res, 200, trophies.snapshot());
-      return;
-    }
-
-    // The weekly poll is app-wide, so no session header. Always 200 with the poll state; its
-    // `status` tells the app the poll server's answer (0 = unreachable).
-    if (method === "GET" && url === "/poll") {
-      void poll.current().then((state) => daemonJson(res, 200, state));
-      return;
-    }
-    if (method === "POST" && url === "/poll/vote") {
-      void daemonReadBody(req, res).then(async (raw) => {
-        if (raw === null) return;
-        let parsed: { pollId?: unknown; choice?: unknown };
-        try {
-          parsed = JSON.parse(raw || "{}") as { pollId?: unknown; choice?: unknown };
-        } catch {
-          daemonJson(res, 400, { error: "invalid JSON" });
-          return;
-        }
-        if (typeof parsed.pollId !== "string" || typeof parsed.choice !== "number") {
-          daemonJson(res, 400, { error: "pollId and choice are required" });
-          return;
-        }
-        daemonJson(res, 200, await poll.vote(parsed.pollId, parsed.choice));
-      });
       return;
     }
 
@@ -911,6 +1035,18 @@ async function createSession(
     onConversationReset: () => void;
     /** This window's open questions changed (phone control v1.2). */
     onAsksChanged: (asks: Array<{ id: string; questions: AskQuestion[] }>) => void;
+    /** How many live windows other than `selfId` use the git checkout rooted at `root`. */
+    otherWindowsOnCheckout: (root: string, selfId: string) => Promise<number>;
+    /** Whether another live window on the checkout rooted at `root` is working. */
+    otherWindowBusyOnCheckout: (root: string, selfId: string) => Promise<boolean>;
+    /** Notes for windows that moved into a worktree, keyed by conversation file. */
+    pendingMoveNotes: Map<string, string>;
+    /** New worktrees whose setup runs when a window opens in them. */
+    pendingSetups: Set<string>;
+    /** Setups running in new worktrees, so removing one waits for its setup. */
+    worktreeSetups: WorktreeSetups;
+    /** Chat rows for conversations that reopened somewhere new for their branch. */
+    pendingCheckoutNotices: Map<string, string>;
   },
   opts: {
     id: string;
@@ -932,6 +1068,12 @@ async function createSession(
     sessionIdsAt,
     busyAt,
     syncMcpServer,
+    otherWindowsOnCheckout,
+    otherWindowBusyOnCheckout,
+    pendingMoveNotes,
+    pendingSetups,
+    worktreeSetups,
+    pendingCheckoutNotices,
   } = deps;
   const paths = deps.paths;
   const mode = opts.mode;
@@ -1285,6 +1427,9 @@ async function createSession(
     // window (project picker, session list) — whenever a resumed session was
     // over the context threshold. First prompt compacts instead, with UI events.
     deferLoadCompaction: true,
+    // Refuse a branch switch in a checkout another window also uses.
+    getCheckoutSharers: async (root: string) =>
+      describeOtherWindows(await otherWindowsOnCheckout(root, opts.id)),
   };
   let session!: AgentSession;
   if (mode === "chat") {
@@ -1379,6 +1524,21 @@ async function createSession(
     });
   }
   await session.initialize();
+  // This window just moved into a worktree (Git panel branch picker): tell the
+  // agent where it now works before its next turn.
+  const moveNote = resumeSessionPath ? pendingMoveNotes.get(resumeSessionPath) : undefined;
+  if (resumeSessionPath && moveNote) {
+    pendingMoveNotes.delete(resumeSessionPath);
+    session.notify("worktree-move", moveNote);
+  }
+  // Reopened somewhere new for its branch: the user sees why, in the chat.
+  const checkoutNotice = resumeSessionPath
+    ? pendingCheckoutNotices.get(resumeSessionPath)
+    : undefined;
+  if (resumeSessionPath && checkoutNotice) {
+    pendingCheckoutNotices.delete(resumeSessionPath);
+    session.noteCheckout(checkoutNotice);
+  }
   // A goal's attached folders join its workspace so the coordinator can read
   // them. A resumed session may already carry them; `addDirectory` skips those.
   if (goal) {
@@ -1547,7 +1707,15 @@ async function createSession(
   const initialTarget = await resolveGitCwd(cwd, goal?.record ?? null);
   let gitCwd = initialTarget.dir;
   const initialGit = await readGitState(gitCwd);
+  // Which repository this checkout belongs to when it is a linked worktree,
+  // so Home opens on the project rather than the worktree folder.
+  const worktreeOf: string | null = initialGit.isRepo
+    ? await Promise.all([mainCheckoutOf(gitCwd), checkoutRoot(gitCwd)]).then(([main, own]) =>
+        main && own && main !== own ? main : null,
+      )
+    : null;
   let gitBranch: string | null = initialGit.branch;
+  /** The repository's main folder when this window works in a linked worktree. */
   let gitIsRepo: boolean = initialGit.isRepo;
   let gitDirtyFileCount = initialGit.dirtyFileCount;
   // Open issue/PR counts for the origin repo's GitHub slug, via the `gh` CLI's
@@ -1594,6 +1762,8 @@ async function createSession(
     projectHealth: ProjectHealth | null;
     tasks: ReturnType<typeof session.listBackgroundProcesses>;
     additionalRoots: string[];
+    worktreeOf: string | null;
+    sessionPath: string;
   } {
     return {
       contextWindow: currentContextWindow(),
@@ -1608,6 +1778,10 @@ async function createSession(
       tasks: session.listBackgroundProcesses(),
       // Roots added with /add-dir — the header shows a badge when non-empty.
       additionalRoots: session.getAdditionalRoots(),
+      worktreeOf,
+      // A new session's file appears with its first message; the app's sidebar
+      // matches its window to the listed session by it.
+      sessionPath: session.getState().sessionPath,
     };
   }
 
@@ -1823,6 +1997,7 @@ async function createSession(
   session.eventBus.on("diagnostics", (d) => broadcast("diagnostics", d));
   session.eventBus.on("security_notice", (d) => broadcast("security_notice", d));
   session.eventBus.on("security_block", (d) => broadcast("security_block", d));
+  session.eventBus.on("checkout_notice", (d) => broadcast("checkout_notice", d));
   // Fires BEFORE the candidate final answer streams. The webview holds assistant
   // text back while armed, so an injected follow-up supersedes a draft that was never
   // painted instead of deleting one the user already started reading.
@@ -1833,12 +2008,6 @@ async function createSession(
     broadcast("compaction_end", d);
     if (d.compacted) void trophies.count("compactions", opts.id);
   });
-  // Cold-prompt-cache notice: push the fresh TTL anchor + context size whenever
-  // a run or compaction settles. Expiry itself is time-based, so the webview
-  // also re-reads `cacheExpiry` from /state when the user returns or types.
-  for (const ev of ["agent_done", "compaction_end", "model_change"] as const) {
-    session.eventBus.on(ev, () => broadcast("cache_expiry", session.getCacheExpiryStatus()));
-  }
 
   // Keep the computer awake while this window's agent works: owned runs and
   // autopilot cycles (RunLifecycle state), Ken replies, and background
@@ -2606,6 +2775,7 @@ async function createSession(
   // resolves when the webview POSTs /auth/oauth/code.
   let oauthInFlight = false;
   let pendingCode: ((code: string) => void) | null = null;
+  let oauthAttempt: SessionRouteContext["oauthAttempt"] = null;
 
   function authCallbacks(): OAuthLoginCallbacks {
     return {
@@ -2741,6 +2911,20 @@ async function createSession(
   // every other window on the same repo; each window broadcasts only changes.
   function watchRepo(dir: string) {
     const repoKey = path.resolve(dir);
+    // Every window on a shared checkout follows its branch live, and its agent
+    // is told: it would otherwise keep editing and committing on a branch
+    // another window (or the user) switched to underneath it.
+    const branch = repoPolls.branch.subscribe(repoKey, (next) => {
+      if (next === null || next === gitBranch) return;
+      const previous = gitBranch;
+      gitBranch = next;
+      broadcast("extras", footerExtras());
+      if (previous) session.notify("git-branch", branchChangeNote(previous, next));
+      // The conversation is on this branch now; resuming it should come back here.
+      void checkoutRoot(gitCwd)
+        .then((root) => (root ? session.recordCheckout({ branch: next, cwd: root }) : undefined))
+        .catch(() => {});
+    });
     const dirtyFiles = repoPolls.dirtyFiles.subscribe(repoKey, (next) => {
       if (next === gitDirtyFileCount) return;
       gitDirtyFileCount = next;
@@ -2775,6 +2959,7 @@ async function createSession(
       ci,
       health,
       unsubscribe(): void {
+        branch.unsubscribe();
         dirtyFiles.unsubscribe();
         gitHubCounts?.unsubscribe();
         ci.unsubscribe();
@@ -3039,6 +3224,12 @@ async function createSession(
     set pendingCode(v) {
       pendingCode = v;
     },
+    get oauthAttempt() {
+      return oauthAttempt;
+    },
+    set oauthAttempt(v) {
+      oauthAttempt = v;
+    },
     elicitations,
     localStatePayload,
     scanLocalModels,
@@ -3060,6 +3251,68 @@ async function createSession(
     },
   };
 
+  const isBusy = (): boolean =>
+    running ||
+    runClaim.active ||
+    autopilotActive ||
+    session.listSubAgents().some((w) => w.state === "running" || w.state === "starting");
+  const branchCtx: BranchRouteContext = {
+    gitDir: () => gitCwd,
+    isBusy,
+    canMove: () => mode === "code" && goal === null,
+    sessionPath: () => session.getState().sessionPath ?? null,
+    sharedWith: async (root) => describeOtherWindows(await otherWindowsOnCheckout(root, opts.id)),
+    worktreesRoot: path.join(paths.agentDir, "worktrees"),
+    onSwitched: (branch, previous) => {
+      gitBranch = branch;
+      broadcast("extras", footerExtras());
+      session.notify(
+        "git-branch",
+        previous
+          ? `${branchChangeNote(previous, branch)} The user switched it from the Git panel.`
+          : `The user switched this checkout to branch \`${branch}\` from the Git panel.`,
+      );
+    },
+    queueMoveNote: (sessionPath, note) => pendingMoveNotes.set(sessionPath, note),
+    recordCheckout: (record) => session.recordCheckout(record),
+    queueSetup: async (worktreePath) => {
+      pendingSetups.add(await realpathNative(worktreePath).catch(() => worktreePath));
+    },
+    windowsIn: (root) => otherWindowsOnCheckout(root, ""),
+    othersBusyIn: (root) => otherWindowBusyOnCheckout(root, opts.id),
+    setupRunningIn: (worktreePath) => worktreeSetups.stillRunning(worktreePath),
+  };
+
+  // A brand-new worktree runs its setup (install) once, as a background task
+  // the user and the agent can both see, the first time a window opens in it.
+  async function startPendingWorktreeSetup(): Promise<void> {
+    const real = await realpathNative(gitCwd).catch(() => gitCwd);
+    if (!pendingSetups.delete(real)) return;
+    const setup = await resolveSetupCommand(real).catch(() => null);
+    const started = setup
+      ? await session.startBackgroundProcess(setup.command, real).catch((error: unknown) => {
+          log("WARN", "app-sidecar", "worktree setup failed to start", { error: String(error) });
+          return null;
+        })
+      : null;
+    if (started) {
+      await worktreeSetups.started(real, started.pid);
+      log("INFO", "app-sidecar", "worktree setup started", { command: setup?.command ?? "" });
+    }
+    session.notify("worktree-setup", setupNote(setup, started?.id ?? null));
+    broadcast("extras", footerExtras());
+  }
+  void startPendingWorktreeSetup();
+  // Remember the branch this conversation starts on, so reopening it later
+  // (from Home, or after a restart) comes back to it.
+  if (mode === "code" && goal === null) {
+    void checkoutRoot(gitCwd)
+      .then((root) =>
+        root && gitBranch ? session.recordCheckout({ branch: gitBranch, cwd: root }) : undefined,
+      )
+      .catch(() => {});
+  }
+
   // OPTIONS/CORS preflight is handled at the daemon level before delegation.
   function handle(
     req: http.IncomingMessage,
@@ -3073,6 +3326,7 @@ async function createSession(
     if (handleHistoryRoutes(routeCtx, req, res, url, method)) return;
     if (handlePromptRoutes(routeCtx, req, res, url, method)) return;
     if (handleTaskRoutes(routeCtx, req, res, url, method)) return;
+    if (handleBranchRoutes(branchCtx, req, res, url, method)) return;
     if (handleRunControlRoutes(routeCtx, req, res, url, method)) return;
     if (handleAuthRoutes(routeCtx, req, res, url, method)) return;
     if (handleIntegrationRoutes(routeCtx, req, res, url, method)) return;
@@ -3137,11 +3391,16 @@ async function createSession(
     planMode: () => session.getPlanMode(),
     openAsks,
     answerAsk: answerAskFromPhone,
-    isBusy: () =>
-      running ||
-      runClaim.active ||
-      autopilotActive ||
-      session.listSubAgents().some((w) => w.state === "running" || w.state === "starting"),
+    isBusy,
+    // A window switching away mustn't close a session holding any of these.
+    holdsState: () =>
+      pendingPlanPath !== null ||
+      session.getPlanMode() ||
+      approvedPlanPath !== null ||
+      kenRunning ||
+      asks.openIds().length > 0 ||
+      session.getPendingUserShellRunIds().length > 0,
+    gitDir: () => gitCwd,
   };
 }
 

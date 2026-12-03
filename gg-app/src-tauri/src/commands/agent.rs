@@ -172,6 +172,22 @@ pub(crate) async fn agent_trophies(
     sidecar_json(res).await
 }
 
+/// Proxy: sessions still working after their window switched away
+/// (`GET /sessions/background`). Daemon-level, so no session header.
+#[tauri::command]
+pub(crate) async fn agent_background_sessions(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let res = client
+        .get(format!("{}/sessions/background", sidecar_base(port)))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
 /// Proxy: the app-wide "keep computer awake while the agent works" setting.
 /// Daemon-level (one OS assertion for every window), so no session header.
 #[tauri::command]
@@ -255,6 +271,43 @@ pub(crate) async fn agent_phone_report(
         .await
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Proxy: retitle a listed session (open in a window or not). Daemon-level:
+/// the sidecar checks the path is a session file under `~/.gg`.
+#[tauri::command]
+pub(crate) async fn agent_session_rename(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    path: String,
+    title: String,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let res = client
+        .post(format!("{}/sessions/rename", sidecar_base(port)))
+        .json(&serde_json::json!({ "path": path, "title": title }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: move a listed session's conversation to `~/.gg/trash`. The sidecar
+/// refuses one that is open in a window.
+#[tauri::command]
+pub(crate) async fn agent_session_trash(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    path: String,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let res = client
+        .post(format!("{}/sessions/trash", sidecar_base(port)))
+        .json(&serde_json::json!({ "path": path }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
 }
 
 /// Proxy: the active provider's subscription quota snapshot. Account-wide, so
@@ -348,8 +401,8 @@ pub(crate) async fn sidecar_get_json(
     let res = client
         .get(format!("{}{}", sidecar_base(port), path))
         .header("x-gg-session", &gg_sid)
-        // Local reads (history, export): bounded so a wedged daemon surfaces
-        // an error instead of an endless spinner.
+        // Local reads (history, export) can only be slow on this machine, so
+        // they are bounded far tighter than the client's default backstop.
         .timeout(std::time::Duration::from_secs(60))
         .send()
         .await
@@ -451,18 +504,24 @@ pub(crate) async fn agent_new_session(
 
 /// Proxy: begin an OAuth login. Progress streams back via `agent-event`
 /// (`auth_url`, `auth_status`, `auth_need_code`, `auth_done`, `auth_error`).
+/// `account: "new"` registers another ChatGPT account or workspace.
 #[tauri::command]
 pub(crate) async fn agent_auth_oauth_start(
     webview: WebviewWindow,
     client: State<'_, reqwest::Client>,
     provider: String,
+    account: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let port = port_for(&webview).ok_or("daemon not ready")?;
     let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let mut body = serde_json::json!({ "provider": provider });
+    if let Some(account) = account {
+        body["account"] = serde_json::Value::String(account);
+    }
     let res = client
         .post(format!("{}/auth/oauth/start", sidecar_base(port)))
         .header("x-gg-session", &gg_sid)
-        .json(&serde_json::json!({ "provider": provider }))
+        .json(&body)
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -720,6 +779,47 @@ pub(crate) async fn agent_git_overview(
     sidecar_json(res).await
 }
 
+/// Proxy: the Git panel's branch picker list (local branches, the current one,
+/// and whether other windows share this checkout).
+#[tauri::command]
+pub(crate) async fn agent_git_branches(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .get(format!("{}/git/branches", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: put this window on a branch. Switches in place, or (when other
+/// windows share the checkout) answers with the worktree this window should
+/// re-open in; the webview then re-points itself there.
+#[tauri::command]
+pub(crate) async fn agent_git_switch_branch(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    branch: String,
+    create: bool,
+    placement: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}/git/branch", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .json(&serde_json::json!({ "branch": branch, "create": create, "placement": placement }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
 /// Proxy: the project health checklist (`.gg-checklist.json` joined with the
 /// built-in items and their current status). A corrupt record surfaces as Err.
 #[tauri::command]
@@ -811,13 +911,16 @@ pub(crate) async fn agent_inbox_remove(
 }
 
 /// Proxy: accept the pending plan — bakes its `## Steps` into the system prompt
-/// so the agent emits `[DONE:n]` progress markers while implementing. Call
-/// before sending the "implement it now" prompt.
+/// so the agent emits `[DONE:n]` progress markers while implementing — then,
+/// with `implement` (`{ text, meta }`), send the "implement it now" prompt to
+/// the SAME session. Both go to the session the window had when Accept was
+/// clicked: a separate prompt call after a tab switch reached the new one.
 #[tauri::command]
 pub(crate) async fn agent_accept_plan(
     webview: WebviewWindow,
     client: State<'_, reqwest::Client>,
     plan_path: Option<String>,
+    implement: Option<serde_json::Value>,
 ) -> Result<(), String> {
     let port = port_for(&webview).ok_or("daemon not ready")?;
     let gg_sid = session_for(&webview).ok_or("session not ready")?;
@@ -832,11 +935,36 @@ pub(crate) async fn agent_accept_plan(
     // can't be activated) must reach the webview; swallowing it made the app
     // send "implement it now" into the planning session as if it had worked.
     let status = res.status();
-    if status.is_success() {
-        return Ok(());
+    if !status.is_success() {
+        let body = res.text().await.unwrap_or_default();
+        return Err(accept_plan_error(status, &body));
     }
-    let body = res.text().await.unwrap_or_default();
-    Err(accept_plan_error(status, &body))
+    let Some(implement) = implement else {
+        return Ok(());
+    };
+    let res = client
+        .post(format!("{}/prompt", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .json(&serde_json::json!({
+            "text": implement.get("text").cloned().unwrap_or(serde_json::Value::Null),
+            "attachments": [],
+            "meta": implement.get("meta").cloned().unwrap_or(serde_json::Value::Null),
+        }))
+        .send()
+        .await
+        .map_err(|e| implement_error(&e.to_string()))?;
+    let status = res.status();
+    let body = if status.is_success() {
+        None
+    } else {
+        res.json::<serde_json::Value>().await.ok()
+    };
+    prompt_result(status, body.as_ref()).map_err(|e| implement_error(&e))
+}
+
+/// The plan was accepted but its "implement it now" prompt didn't go through.
+pub(crate) fn implement_error(reason: &str) -> String {
+    format!("The plan was accepted, but GG couldn't start building it: {reason}")
 }
 
 /// Human-readable failure for a refused `/plan/accept`: the sidecar's
@@ -1259,6 +1387,14 @@ mod tests {
         assert!(error.contains("cancel_failed"));
         assert!(error.contains("runState"));
         assert!(error.contains("running"));
+    }
+
+    #[test]
+    fn implement_error_says_the_plan_was_accepted() {
+        assert_eq!(
+            implement_error("run_cancelling"),
+            "The plan was accepted, but GG couldn't start building it: run_cancelling"
+        );
     }
 
     #[test]
