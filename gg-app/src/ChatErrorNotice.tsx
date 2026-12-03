@@ -3,7 +3,8 @@ import { useAnimatedHeight } from "./animated-height";
 import { viewportScale } from "./motion-geometry";
 import { prefersReducedMotion } from "./transcript-motion";
 import { usePresenceList } from "./usePresenceList";
-import { chatErrorCopy, chatErrorTone, type ChatErrorData } from "./chat-error";
+import { openUrl } from "./agent";
+import { CHATGPT_USAGE_URL, chatErrorCopy, chatErrorTone, type ChatErrorData } from "./chat-error";
 import "./ChatErrorNotice.css";
 
 /** How long to keep the notice in view after Details: the fold, plus a frame. */
@@ -109,7 +110,7 @@ export function ChatErrorNotice({
           <div className="chat-error-headline">{copy.headline}</div>
           <button
             type="button"
-            className="chat-error-details-toggle"
+            className="btn btn-sm btn-ghost chat-error-details-toggle"
             aria-label={expanded ? "Hide error details" : "Show error details"}
             aria-expanded={expanded}
             aria-controls={detailsId}
@@ -123,6 +124,15 @@ export function ChatErrorNotice({
         </div>
         <div className="chat-error-recovery">
           <span>{copy.guidance}</span>
+          {active && !error.historical && error.manageUsage === "chatgpt" && (
+            <button
+              type="button"
+              className="chat-error-action"
+              onClick={() => void openUrl(CHATGPT_USAGE_URL)}
+            >
+              Manage usage
+            </button>
+          )}
           {canChooseModel && modelPicker}
         </div>
       </div>

@@ -15,11 +15,13 @@ import {
 } from "./agent";
 import type { ActiveSchedule } from "./RunningSchedulesButton";
 import { RunningSchedulesButton } from "./RunningSchedulesButton";
+import { BranchPicker } from "./BranchPicker";
 import { CIIndicator } from "./CIIndicator";
 import { PanelHead } from "./DeckPanelHead";
 import { useDeckEscape } from "./deck-escape";
 import { EmbeddedModal } from "./modal-embed";
 import { Icon } from "./icons";
+import { PaperclipIcon } from "@phosphor-icons/react";
 import { modelDisplayName } from "./model-name";
 import { ModelPanel, type SecondAgent } from "./ModelPanel";
 import {
@@ -34,6 +36,7 @@ import { toast } from "./toast";
 import { TrophiesPanel } from "./TrophiesPanel";
 import { useRadio, type Radio } from "./useRadio";
 import { pluralize } from "./workspace-title";
+import { RowsSkeleton } from "./Skeleton";
 
 /** Matches the sidecar's fetch limit (utils/git-overview.ts). */
 const GITHUB_ITEM_LIMIT = 20;
@@ -112,6 +115,13 @@ export interface DeckProps {
   trophies: TrophySnapshot | null;
   /** Notes, Tasks and Brain: undefined where the workspace has no such tool. */
   tools: Partial<Record<DeckToolId, DeckTool>>;
+  /**
+   * Re-open this window in `path` (its own worktree, from the branch picker),
+   * resuming its conversation. Undefined where a window can't move (Goals).
+   */
+  onMoveToWorktree?: (path: string, sessionPath: string | null) => Promise<void>;
+  /** Attach files to the next message: the footer's first key. */
+  onAttach?: () => void;
 }
 
 /**
@@ -193,7 +203,7 @@ export function Deck(props: DeckProps): React.ReactElement {
       {/* While a panel has the deck, the status line and message box step
           aside, but stay laid out at their full width, just invisible and
           inert. Nothing inside re-measures, remounts or replays an entrance
-          on the way back (the cache notice, the draft's height), so returning
+          on the way back (the composer strips, the draft's height), so returning
           is a fade, never a jump. */}
       <div className="deck-main" data-away={panel !== null || undefined} inert={panel !== null}>
         <div className="deck-status">
@@ -244,6 +254,7 @@ function Rail({
   radio,
   toggle,
   menu,
+  onAttach,
 }: DeckProps & {
   radio: Radio;
   toggle: (id: DeckPanelId, event: React.MouseEvent<HTMLElement>) => void;
@@ -265,6 +276,17 @@ function Rail({
 
   return (
     <div className="deck-rail" aria-label="Readouts">
+      {onAttach && (
+        <button
+          type="button"
+          className="key rail-key key-icon attach-key"
+          title="Attach files"
+          aria-label="Attach files"
+          onClick={onAttach}
+        >
+          <PaperclipIcon size={15} />
+        </button>
+      )}
       {showGit && branch && (
         <button
           type="button"
@@ -381,7 +403,14 @@ function PanelBody(
         />
       );
     case "git":
-      return <GitPanel state={props.state} onClose={close} />;
+      return (
+        <GitPanel
+          state={props.state}
+          running={props.running}
+          onMoveToWorktree={props.onMoveToWorktree}
+          onClose={close}
+        />
+      );
     case "usage":
       return (
         <UsagePanel
@@ -467,7 +496,7 @@ function ToolPanel({ tool, onClose }: { tool: DeckTool; onClose: () => void }): 
   );
 }
 
-type GitTab = "changes" | "pulls" | "issues";
+type GitTab = "changes" | "branches" | "pulls" | "issues";
 
 /**
  * The Git panel (the branch key): the working tree's changed files with line
@@ -477,9 +506,13 @@ type GitTab = "changes" | "pulls" | "issues";
  */
 function GitPanel({
   state,
+  running,
+  onMoveToWorktree,
   onClose,
 }: {
   state: AgentState | null;
+  running: boolean;
+  onMoveToWorktree?: (path: string, sessionPath: string | null) => Promise<void>;
   onClose: () => void;
 }): React.ReactElement {
   const branch = state?.gitBranch ?? null;
@@ -502,20 +535,26 @@ function GitPanel({
     return () => {
       cancelled = true;
     };
-  }, []);
+    // Re-read when the repo moves (a commit from the title bar's ship key).
+  }, [branch, dirty]);
 
   const counts: Record<GitTab, number | null> = {
     changes: data ? data.changes.length : dirty,
+    branches: null,
     pulls: data?.pulls?.length ?? state?.gitHubPRs ?? null,
     issues: data?.issues?.length ?? state?.gitHubIssues ?? null,
   };
   const tabs: ReadonlyArray<{ id: GitTab; label: string }> = repo
     ? [
         { id: "changes", label: "Changes" },
+        { id: "branches", label: "Branches" },
         { id: "pulls", label: "Pull requests" },
         { id: "issues", label: "Issues" },
       ]
-    : [{ id: "changes", label: "Changes" }];
+    : [
+        { id: "changes", label: "Changes" },
+        { id: "branches", label: "Branches" },
+      ];
 
   return (
     <div className="deck-panel tool-panel git-panel">
@@ -550,10 +589,12 @@ function GitPanel({
         )}
       </div>
       <div className="tool-body git-body" role="tabpanel" tabIndex={-1}>
-        {failed ? (
+        {tab === "branches" ? (
+          <BranchPicker running={running} onMoveToWorktree={onMoveToWorktree} />
+        ) : failed ? (
           <p className="deck-note">Couldn&apos;t read this project&apos;s git status.</p>
         ) : !data ? (
-          <p className="deck-note">Loading&hellip;</p>
+          <RowsSkeleton label="Reading git status…" />
         ) : tab === "changes" ? (
           <ChangesList files={data.changes} />
         ) : (
@@ -797,7 +838,7 @@ function UsagePanel({
             onClick={onOpenScorecard}
           >
             <span className="well">{progress.level}</span>
-            <span className={`level-name rank-fx-${progress.effectId}`}>{progress.rankName}</span>
+            <span className="level-name">{progress.rankName}</span>
           </button>
           <Meter
             label="Next level"
@@ -871,7 +912,7 @@ function TasksPanel({
           </button>
         </div>
       )}
-      <ul className="deck-list deck-rows">
+      <ul className="deck-list deck-rows bg-tasks">
         {tasks.map((task) => {
           const live = task.exitCode === null;
           const first = task.command.split("\n")[0] ?? task.command;
@@ -920,7 +961,9 @@ function RadioPanel({ radio, onClose }: { radio: Radio; onClose: () => void }): 
     <div className="deck-panel">
       <PanelHead title="Radio" meta={current !== null ? "Playing" : undefined} onClose={onClose} />
       <div className="deck-list radio-list" role="listbox" aria-label="Stations">
-        {stations.length === 0 && <p className="deck-note">Loading stations{"\u2026"}</p>}
+        {stations.length === 0 && (
+          <RowsSkeleton rows={6} lead={false} trail={false} label="Loading stations…" />
+        )}
         {stations.map((station) => (
           <div
             key={station.id}

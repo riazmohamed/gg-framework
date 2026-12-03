@@ -20,7 +20,7 @@ It's the provider layer under [GG Coder](https://github.com/KenKaiii/gg-framewor
 npm install @kenkaiiii/gg-ai zod
 ```
 
-Needs Node.js 22 or newer. Ships ESM and CommonJS builds with TypeScript types.
+Needs Node.js 24 or newer. Ships ESM and CommonJS builds with TypeScript types.
 
 ## Quick start
 
@@ -79,11 +79,11 @@ gg-ai makes one model call. To run the tools and send results back until the mod
 | Provider      | Built-in models                                                 | Notes                                                                                     |
 | ------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `anthropic`   | Claude Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5               | Extended thinking, prompt caching, server-side compaction                                 |
-| `openai`      | GPT-6 Astra, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Luna             | Responses API. API key, or a ChatGPT plan token plus `accountId` (Sign in with ChatGPT)   |
+| `openai`      | GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna             | Responses API. API key, or a ChatGPT plan token plus `accountId` (Sign in with ChatGPT)   |
 | `gemini`      | Gemini 3.1 Pro (Preview), 3.8 / 3.5 Flash, 3.5 / 3.1 Flash Lite | Google AI Studio key on the public Gemini API. Native video input                         |
 | `xai`         | Grok 4.7                                                        | API key                                                                                   |
 | `moonshot`    | Kimi K3, K2.8 Preview, K2.7 Code, K2.7 Code HighSpeed           | Moonshot key, or a Kimi Code plan key with its `baseUrl`. Native video input              |
-| `glm`         | GLM-5.3, GLM-5.3-Flash                                          | Z.AI standard (pay-per-token) endpoint                                                    |
+| `glm`         | GLM-5.4, GLM-5.3, GLM-5.3-Flash                                 | Z.AI Coding Plan or standard (pay-per-token) endpoint                                     |
 | `minimax`     | MiniMax M3.1 Flash, M3                                          | Anthropic-compatible endpoint. Native video input                                         |
 | `xiaomi`      | MiMo-V2.6-Pro, MiMo-V2.6-Flash, MiMo-V2.6-Pro-UltraSpeed        | Native video input                                                                        |
 | `deepseek`    | DeepSeek V4 Pro, V4.1 Flash                                     |                                                                                           |
@@ -167,7 +167,15 @@ const result = stream({
 | Connection failure                                     | `GGAIError`, `source: "network"`                                            |
 | `signal` aborted                                       | `AbortError` (`DOMException`)                                               |
 
-Provider error bodies are trimmed to their message, redacted and truncated, so API keys never end up in an error. `formatError(err)` turns any of these into a plain-English `headline`, `message` and `guidance` you can show a user.
+Provider error bodies are trimmed to their message, redacted and truncated, so API keys never end up in an error. `formatError(err)` turns any of these into a plain-English `headline`, `message` and `guidance` you can show a user. An unexpected bug in your own code comes back as `source: "app"`.
+
+That wording names GG Coder, and some providers receive GG Coder's User-Agent. Name your own app once at startup:
+
+```ts
+import { configureAppIdentity } from "@kenkaiiii/gg-ai";
+
+configureAppIdentity({ name: "My App", userAgent: "my-app/1.0 (+https://example.com)" });
+```
 
 gg-ai doesn't retry; that's up to the caller (`@kenkaiiii/gg-agent` does it for you). If you retry yourself, back off on 429 and 5xx, and never retry auth errors or errors where `isUsageLimitError(err)` is true.
 
@@ -262,12 +270,13 @@ palsu.unregister();
 
 ## The GG Framework
 
-| Package                                                                  | What it does                                                      |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| **@kenkaiiii/gg-ai**                                                     | One streaming API for every provider (this package)               |
-| [@kenkaiiii/gg-agent](https://www.npmjs.com/package/@kenkaiiii/gg-agent) | The agent loop: runs tools and feeds results back to the model    |
-| [@kenkaiiii/gg-core](https://www.npmjs.com/package/@kenkaiiii/gg-core)   | Model list, sign-in and stored credentials, local model discovery |
-| [@kenkaiiii/ggcoder](https://www.npmjs.com/package/@kenkaiiii/ggcoder)   | The GG Coder coding agent: CLI, tools and sessions                |
+| Package                                                                    | What it does                                                      |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **@kenkaiiii/gg-ai**                                                       | One streaming API for every provider (this package)               |
+| [@kenkaiiii/gg-agent](https://www.npmjs.com/package/@kenkaiiii/gg-agent)   | The agent loop: runs tools and feeds results back to the model    |
+| [@kenkaiiii/gg-core](https://www.npmjs.com/package/@kenkaiiii/gg-core)     | Model list, sign-in and stored credentials, local model discovery |
+| [@kenkaiiii/gg-engine](https://www.npmjs.com/package/@kenkaiiii/gg-engine) | The coding-agent engine: sessions, tools, skills and MCP          |
+| [@kenkaiiii/ggcoder](https://www.npmjs.com/package/@kenkaiiii/ggcoder)     | The GG Coder command-line app                                     |
 
 Source, issues and the desktop app: [github.com/KenKaiii/gg-framework](https://github.com/KenKaiii/gg-framework).
 

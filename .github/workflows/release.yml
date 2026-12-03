@@ -94,7 +94,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version: 24.x
       - name: Create or find the release
         id: release
         shell: bash
@@ -207,7 +207,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22.x
+          node-version: 24.x
           cache: pnpm
 
       - name: Install Rust stable
@@ -244,6 +244,8 @@ jobs:
           pnpm --filter @kenkaiiii/gg-ai build
           pnpm --filter @kenkaiiii/gg-agent build
           pnpm --filter @kenkaiiii/gg-core build
+          pnpm --filter @kenkaiiii/gg-protocol build
+          pnpm --filter @kenkaiiii/gg-engine build
           pnpm --filter @kenkaiiii/ggcoder build
 
       - name: Stage node runtime + bundle sidecar

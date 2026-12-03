@@ -1,20 +1,17 @@
 import type { Dispatch, MutableRefObject, ReactNode, RefObject, SetStateAction } from "react";
-import { ArrowUpIcon, PaperclipIcon, SquareIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, SquareIcon } from "@phosphor-icons/react";
 import { ShellCommandMenu } from "./ShellCommandMenu";
 import type { ShellSuggestion } from "./agent";
+import { openImage } from "./ImageViewer";
 import {
   cancelKen,
-  openImageDataUrl,
   prewarmCache,
-  sendPrompt,
-  type AgentState,
   type FileHit,
   type SlashCommand,
   type WorkspaceMode,
 } from "./agent";
-import { AttachmentBar } from "./AttachmentBar";
+import { AttachmentBar, PickedElementBar, type PickedChip } from "./AttachmentBar";
 import type { PendingAttachment } from "./attachments";
-import { CacheExpiryNotice } from "./CacheExpiryNotice";
 import { EnhanceDissolve } from "./EnhanceDissolve";
 import { FileMentionMenu } from "./FileMentionMenu";
 import { FloatingSurface } from "./FloatingSurface";
@@ -24,13 +21,11 @@ import { ScheduleHint } from "./ScheduleHint";
 import { ShimmerText } from "./ShimmerText";
 import { SlashMenu } from "./SlashMenu";
 import { theme } from "./theme";
-import { toast } from "./toast";
 import { WorkingBeam } from "./WorkingBeam";
 import { sendKeyAction } from "./send-key";
 
 export interface ComposerProps {
   workspaceMode: WorkspaceMode;
-  state: AgentState | null;
   composerRef: RefObject<HTMLDivElement | null>;
   isFileDragOver: boolean;
   scheduleInvalid: boolean;
@@ -67,6 +62,9 @@ export interface ComposerProps {
   removeMentionChip: (p: string) => void;
   /** Bumped by every send; the strips a send clears leave in that same commit. */
   sendCount: number;
+  /** An element picked in the preview panel, sent with the next message. */
+  picked?: PickedChip | null;
+  onRemovePicked?: () => void;
   enhanceAnim: { oldText: string; newText: string | null } | null;
   onEnhanceAnimDone: () => void;
   enhancement: DraftEnhancement | null;
@@ -88,7 +86,7 @@ export interface ComposerProps {
   navigateHistory: (dir: -1 | 1, el: HTMLTextAreaElement) => boolean;
   submit: () => void;
   requestCancel: () => void;
-  // Replaces the attach button (the live preview puts its element picker here).
+  // An extra button after the attach button (the live preview's element picker).
   leadAction?: ReactNode;
 }
 
@@ -116,7 +114,6 @@ export interface ShellMenu {
  */
 export function Composer({
   workspaceMode,
-  state,
   composerRef,
   isFileDragOver,
   scheduleInvalid,
@@ -152,6 +149,8 @@ export function Composer({
   mentionedPaths,
   removeMentionChip,
   sendCount,
+  picked = null,
+  onRemovePicked,
   enhanceAnim,
   onEnhanceAnimDone,
   enhancement,
@@ -219,45 +218,26 @@ export function Composer({
           />
         )}
       </FloatingSurface>
+      <PickedElementBar picked={picked} onRemove={() => onRemovePicked?.()} sendCount={sendCount} />
       <AttachmentBar
         attachments={attachments}
         onRemove={removeAttachment}
-        onOpenImage={(src) => void openImageDataUrl(src)}
+        onOpenImage={(src, from) => openImage(src, from)}
         sendCount={sendCount}
       />
       <ReferencedFiles paths={mentionedPaths} onRemove={removeMentionChip} sendCount={sendCount} />
-      <CacheExpiryNotice
-        expiry={state?.cacheExpiry}
-        running={running}
-        sendCount={sendCount}
-        onCompact={() =>
-          void sendPrompt("/compact").catch(() =>
-            toast("Couldn't start compaction. Try again.", "error"),
-          )
-        }
-      />
       <div className="inputrow">
-        {leadAction ?? (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              style={{ display: "none" }}
-              onChange={(e) => {
-                if (e.target.files) void addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <button
-              className="icon-circle"
-              title="Attach files"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <PaperclipIcon size={15} />
-            </button>
-          </>
-        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          style={{ display: "none" }}
+          onChange={(e) => {
+            if (e.target.files) void addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        {leadAction}
         <div className="input-stack">
           {enhanceAnim && (
             <EnhanceDissolve

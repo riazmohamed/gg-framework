@@ -1,6 +1,6 @@
-import type { AgentSession } from "../core/agent-session.js";
-import { buildKenDigest } from "../core/ken-context.js";
-import type { WorkflowCommandSpec } from "../core/autopilot-gate.js";
+import type { AgentSession } from "@kenkaiiii/gg-engine/internal/core/agent-session.js";
+import { buildKenDigest } from "@kenkaiiii/gg-engine/internal/core/ken-context.js";
+import type { WorkflowCommandSpec } from "@kenkaiiii/gg-engine/internal/core/autopilot-gate.js";
 
 /** Ken's read-only tool allow-list. Excludes every mutating tool (write/edit/
  *  bash/tasks/subagent/generate_image/enter_plan/exit_plan/task_*) so the mentor
@@ -13,7 +13,7 @@ export const KEN_ALLOWED_TOOLS = [
   "source_path",
   "web_fetch",
   "web_search",
-  "screenshot",
+  "browser",
   // Local corpus of real repos: lets Ken verify against code that ships
   // instead of assuming — core to how he's meant to work. Read-only.
   "steroids",

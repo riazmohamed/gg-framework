@@ -15,6 +15,7 @@ import { CheckIcon, CopyIcon, ArrowElbowDownLeftIcon } from "@phosphor-icons/rea
 import { openProjectPath, openUrl, readChatImage, sendPrompt } from "./agent";
 import { toast } from "./toast";
 import { ImageCard } from "./ImageCard";
+import { openImage } from "./ImageViewer";
 import { codeLanguage, codeNodeText } from "./markdown-prompt";
 import { collapsedCode, shouldCollapseCode, visibleBlockCount } from "./collapse";
 import { marked } from "marked";
@@ -39,6 +40,8 @@ function isExternalHref(href: string): boolean {
   const scheme = href.match(/^([a-z][a-z0-9+.-]*):/i)?.[1].toLowerCase();
   return Boolean(scheme && scheme !== "file" && scheme.length > 1);
 }
+
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp)([?#].*)?$/i;
 
 /**
  * Anchor that opens outside the webview. Browser links go to the OS browser;
@@ -67,6 +70,12 @@ function ExternalLink({
         e.preventDefault();
         if (isExternalHref(href)) {
           void openUrl(href);
+        } else if (IMAGE_FILE.test(href)) {
+          // A picture the agent points at opens in the app, like one shown inline.
+          const link = e.currentTarget;
+          void readChatImage(href)
+            .then((url) => (url ? openImage(url, link) : openProjectPath(href)))
+            .catch(() => openProjectPath(href));
         } else {
           void openProjectPath(href);
         }
@@ -138,7 +147,6 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }): React.Reac
       path={local}
       caption={local ? alt || fileName(local) : undefined}
       title={local}
-      onOpen={local ? () => void openProjectPath(local) : undefined}
       onError={() => setBroken(url)}
     />
   );
@@ -322,20 +330,34 @@ function PromptBlock({ body }: { body: string }): React.ReactElement {
       if (!ok) setSent(false);
     });
   }, [body, onSend]);
+  // A chat card, like a PR card: what it is, the prompt, then the action.
   return (
-    <div className="ken-prompt-block">
-      <pre className="ken-prompt-body">{body.replace(/\n$/, "")}</pre>
+    <div className="chat-card ken-prompt" role="group" aria-label="Prompt for GG Coder">
+      <div className="chat-card-head">
+        <ArrowElbowDownLeftIcon size={14} aria-hidden="true" />
+        <span>Prompt for GG Coder</span>
+      </div>
+      <div className="chat-card-text">{body.replace(/\n$/, "")}</div>
       {ready && (
-        <button
-          type="button"
-          className={`ken-prompt-send${sent ? " sent" : ""}`}
-          onClick={send}
-          disabled={sent}
-          title={sent ? "Sent to GG Coder" : "Send this prompt to GG Coder"}
-        >
-          {sent ? <CheckIcon size={12} /> : <ArrowElbowDownLeftIcon size={12} />}
-          {sent ? "Sent" : "Send to GG Coder"}
-        </button>
+        <div className="chat-card-foot">
+          {sent ? (
+            <span className="chat-card-state" role="status">
+              <CheckIcon size={12} aria-hidden="true" /> <b>Sent to GG Coder</b>
+            </span>
+          ) : (
+            <>
+              <span className="chat-card-state">Ken's suggestion</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={send}
+                title="Send this prompt to GG Coder"
+              >
+                Send to GG Coder
+              </button>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

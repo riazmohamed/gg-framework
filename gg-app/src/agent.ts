@@ -7,6 +7,144 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ChatErrorData } from "./chat-error";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
+import { isNotificationsEnabled } from "./notifications";
+import { parseFeatureMapSnapshot } from "./feature-map";
+import { parseFixAllState } from "./fix-all";
+import type {
+  BackgroundSession,
+  BackgroundSessionEnd,
+  LivePreviewActivity,
+  LivePreviewStatus,
+  HfPullState,
+  ShellSuggestion,
+  JiwaCategory,
+  JiwaEntry,
+  MemoryCategory,
+  Memory,
+  ChecklistStatus,
+  ChecklistSnapshotRow as ChecklistEntry,
+  ChecklistSnapshot,
+  FeatureMapAction,
+  FeatureMapFeature,
+  FeatureMapKind,
+  FeatureMapSnapshot,
+  FeatureMapTone,
+  FixAllActivity,
+  FixAllControlAction,
+  FixAllFinding,
+  FixAllGroup,
+  FixAllPhase,
+  FixAllPreview,
+  FixAllState,
+  FixAllStatus,
+  FixAllStep,
+  GoalContextItem,
+  GoalSummary,
+  LevelUpEvent,
+  RankLadderEntry,
+  ProgressSnapshot,
+  DiscoveredProject,
+  RunProgress,
+  RecentSession,
+  RadioStation,
+  BlockedSkill,
+  SlashCommandInfo as SlashCommand,
+  TrophyTier,
+  TrophyView as Trophy,
+  TrophySnapshot,
+  McpServerRow,
+  GitHubItem,
+  ChangedFile,
+  GitOverview,
+  GitHubCI,
+  GitShipState,
+  GitShipAction,
+  GitShipActionKind,
+  GitShipStatus,
+  GitCommitMessage,
+  GitShipResult,
+  GitShipResponse,
+  PromptSegment,
+  EnhanceResult,
+  SubscriptionUsageProvider,
+  SubscriptionUsageWindow,
+  ChatAgentId,
+  WorkspaceMode,
+  PrAnswer,
+  PrCardData,
+  PrRef,
+  PrStatus,
+} from "@kenkaiiii/gg-protocol";
+export type {
+  PrAnswer,
+  PrCardData,
+  PrRef,
+  PrStatus,
+  BackgroundSession,
+  BackgroundSessionEnd,
+  LivePreviewActivity,
+  LivePreviewStatus,
+  HfPullState,
+  ShellSuggestion,
+  JiwaCategory,
+  JiwaEntry,
+  MemoryCategory,
+  Memory,
+  ChecklistStatus,
+  ChecklistEntry,
+  ChecklistSnapshot,
+  FeatureMapAction,
+  FeatureMapFeature,
+  FeatureMapKind,
+  FeatureMapSnapshot,
+  FeatureMapTone,
+  FixAllActivity,
+  FixAllControlAction,
+  FixAllFinding,
+  FixAllGroup,
+  FixAllPhase,
+  FixAllPreview,
+  FixAllState,
+  FixAllStatus,
+  FixAllStep,
+  GoalContextItem,
+  GoalSummary,
+  LevelUpEvent,
+  RankLadderEntry,
+  ProgressSnapshot,
+  DiscoveredProject,
+  RunProgress,
+  RecentSession,
+  RadioStation,
+  BlockedSkill,
+  SlashCommand,
+  TrophyTier,
+  Trophy,
+  TrophySnapshot,
+  McpServerRow,
+  GitHubItem,
+  ChangedFile,
+  GitOverview,
+  GitHubCI,
+  GitShipState,
+  GitShipAction,
+  GitShipActionKind,
+  GitShipStatus,
+  GitCommitMessage,
+  GitShipResult,
+  GitShipResponse,
+  PromptSegment,
+  EnhanceResult,
+  SubscriptionUsageProvider,
+  SubscriptionUsageWindow,
+  ChatAgentId,
+  WorkspaceMode,
+};
 
 // Per-window event bus. The Rust side emits agent traffic with `emit_to` the
 // specific window label, so each window must listen on ITS OWN webview target —
@@ -89,9 +227,6 @@ export interface BackgroundTask {
   exitCode: number | null;
 }
 
-export type WorkspaceMode = "code" | "chat" | "motion";
-export type ChatAgentId = "general" | "therapist" | "research";
-
 /**
  * Product name shown when a window has no project context to title it. A Goal
  * window is a code-mode session whose agent is GG Goals.
@@ -101,64 +236,16 @@ export function workspaceProductName(mode: WorkspaceMode, isGoal = false): strin
   return mode === "chat" ? "GG Chat" : mode === "motion" ? "GG Motion" : "GG Coder";
 }
 
-export type MemoryCategory =
-  "identity" | "preference" | "project" | "relationship" | "health" | "other";
-
-export interface Memory {
-  id: string;
-  text: string;
-  category: MemoryCategory;
-  importance: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface MemorySnapshot {
   memories: Memory[];
   softLimit: number;
   hardLimit: number;
 }
 
-export type JiwaCategory =
-  "identity" | "voice" | "interaction" | "boundaries" | "workflow" | "other";
-
-export interface JiwaEntry {
-  id: string;
-  text: string;
-  category: JiwaCategory;
-  importance: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface JiwaSnapshot {
   jiwa: JiwaEntry[];
   softLimit: number;
   hardLimit: number;
-}
-
-/** Title-bar progress only; never substitutes for the agent's verification gate. */
-export interface GitHubCI {
-  key: string;
-  url: string;
-  total: number;
-  completed: number;
-  failed: number;
-  active: boolean;
-  conclusion: "success" | "failure" | "cancelled" | null;
-  stale?: boolean;
-}
-
-/** A skill the sidecar's safety scan refused to load (it is simply absent). */
-export interface BlockedSkill {
-  name: string;
-  path: string;
-  /** "project", "global", "bundled" or "motion". */
-  scope: string;
-  /** Plain words: what the skill tried to do. */
-  reason: string;
-  /** Content hash; "" when the block isn't about content. */
-  hash: string;
 }
 
 /** A project lockfile pins a package now known to be malware (background check). */
@@ -181,6 +268,8 @@ export interface AgentState {
   chatAgent?: ChatAgentId;
   /** The session's first user prompt; a chat window's title. Absent until there is one. */
   sessionTitle?: string;
+  /** The open session's file; empty until its first message is saved. */
+  sessionPath?: string;
   running: boolean;
   runState?: "idle" | "running" | "cancelling";
   /** Current reasoning level, or null when thinking is off. May be absent on
@@ -194,6 +283,10 @@ export interface AgentState {
   contextWindow?: number;
   /** Current git branch of the project cwd, or null when not a repo. */
   gitBranch?: string | null;
+  /** The repository's main folder when this window works in one of its worktrees. */
+  worktreeOf?: string | null;
+  /** The same, only for a GG-made worktree (`~/.gg/worktrees`): the sidebar lists it under that project. */
+  ggWorktreeOf?: string | null;
   /** True when the project cwd is inside a git work tree. */
   isGitRepo?: boolean;
   /** Tracked, staged, and untracked files not yet committed. */
@@ -232,28 +325,15 @@ export interface AgentState {
   openAskPrompts?: unknown;
   /** The user's `!` commands whose output hasn't reached the agent yet. */
   pendingShellRuns?: string[];
-  /** Cold-prompt-cache status (sidecar /state + `cache_expiry` event). Null when
-   *  the route has no known cache TTL or the chat is empty; absent on older sidecars. */
-  cacheExpiry?: CacheExpiryStatus | null;
-}
-
-/** Mirrors ggcoder `core/cache-expiry.ts` CacheExpiryStatus. */
-export interface CacheExpiryStatus {
-  sessionId?: string;
-  provider: string;
-  ttlMs: number;
-  confidence: "expired" | "may_be_cold";
-  ttlSource: string;
-  lastRequestAt: number | null;
-  expiresAt: number | null;
-  expired: boolean;
-  reason: "idle" | "age_unknown" | "identity_changed" | null;
-  /** Tokens the next request re-reads at full price. */
-  prefixTokens: number;
-  minTokens: number;
-  /** expired AND prefixTokens >= minTokens. */
-  notable: boolean;
-  estimatedExtraCostUsd: number | null;
+  /** Context in use now, so a reopened session's meter isn't 0% until its next turn. */
+  contextTokens?: number;
+  /** The approved plan's steps (validate like a `plan_progress` event). */
+  planProgress?: unknown;
+  /** Messages waiting for the agent's next turn (validate like a `queued` event). */
+  queued?: unknown;
+  /** The run in progress, so a reopened window's activity bar picks up where it is
+   *  (validate with `parseRunProgress`). Absent on older sidecars. */
+  runProgress?: unknown;
 }
 
 /** A project task from the ~/.gg-tasks store (the agent's `tasks` tool). */
@@ -303,42 +383,6 @@ export async function deleteTask(id: string): Promise<ProjectTask[]> {
     await logError(`agent_delete_task failed: ${String(e)}`);
     return [];
   }
-}
-
-/** Mirrors ggcoder `core/checklist-store.ts` ChecklistStatus. */
-export type ChecklistStatus = "not-run" | "not-applicable" | "due" | "passed" | "needs-work";
-
-/** One project health-checklist item joined with its recorded result (ChecklistRow). */
-export interface ChecklistEntry {
-  id: string;
-  group: string;
-  title: string;
-  description: string;
-  check: string;
-  skill: string | null;
-  setupCommand: string | null;
-  status: ChecklistStatus;
-  checkedAt: string | null;
-  commit: string | null;
-  uncommittedChanges: boolean;
-  result: "pass" | "issues" | "not-applicable" | null;
-  summary: string | null;
-  findings: string[];
-  /** Findings the owner chose to leave as is; they don't block a pass. */
-  accepted?: string[];
-  evidence: string[];
-  /** Read-only setup observations, not an audit result. */
-  detection?: { summary: string; facts: string[] } | null;
-  /** The instructions Check sends to the agent (built by the sidecar from the item). */
-  runPrompt: string | null;
-  /** The project's commit or working tree changed after this result was recorded. */
-  changedSinceCheck?: boolean;
-}
-
-export interface ChecklistSnapshot {
-  staleAfterDays: number;
-  items: ChecklistEntry[];
-  detectionWarnings?: string[];
 }
 
 function checklistObject(value: unknown): value is Record<string, unknown> {
@@ -419,6 +463,82 @@ export async function getChecklist(): Promise<ChecklistSnapshot | null> {
   }
 }
 
+/** This window's Feature map. Throws with the reason when it can't be read. */
+export async function getFeatureMap(): Promise<FeatureMapSnapshot> {
+  await waitForReady();
+  const snapshot = parseFeatureMapSnapshot(await invoke("agent_feature_map"));
+  if (!snapshot) {
+    await logError("agent_feature_map returned an invalid snapshot");
+    throw new Error("The map came back unreadable.");
+  }
+  return snapshot;
+}
+
+/** Note that a map action was sent to the agent, so its history findings clear once it lands. */
+export async function markFeatureMapAction(featureId: string, actionId: string): Promise<boolean> {
+  try {
+    await waitForReady();
+    const res = await invoke<{ ok?: unknown }>("agent_feature_map_act", { featureId, actionId });
+    return res?.ok === true;
+  } catch (e) {
+    await logError(`agent_feature_map_act failed: ${String(e)}`);
+    return false;
+  }
+}
+
+function readFixAll(res: unknown, command: string): FixAllState {
+  const state = parseFixAllState((res as { state?: unknown } | null)?.state);
+  if (!state) {
+    void logError(`${command} returned an invalid state`);
+    throw new Error("Fix all's state came back unreadable.");
+  }
+  return state;
+}
+
+const sidecarReason = (e: unknown): Error => new Error(e instanceof Error ? e.message : String(e));
+
+/** The Fix all run, or (idle) what one would do. Throws with the reason when it can't be read. */
+export async function getFixAll(): Promise<FixAllState> {
+  await waitForReady();
+  let res: unknown;
+  try {
+    res = await invoke("agent_fix_all_state");
+  } catch (e) {
+    throw sidecarReason(e);
+  }
+  return readFixAll(res, "agent_fix_all_state");
+}
+
+/** Start Fix all. A refused start throws with the sidecar's reason, in plain words. */
+export async function startFixAll(): Promise<FixAllState> {
+  await waitForReady();
+  let res: unknown;
+  try {
+    res = await invoke("agent_fix_all_start");
+  } catch (e) {
+    throw sidecarReason(e);
+  }
+  return readFixAll(res, "agent_fix_all_start");
+}
+
+/** Pause, resume (`confirmRestructure` to continue past the pause before restructuring) or stop. */
+export async function controlFixAll(
+  action: FixAllControlAction,
+  opts: { confirmRestructure?: boolean } = {},
+): Promise<FixAllState> {
+  await waitForReady();
+  let res: unknown;
+  try {
+    res = await invoke("agent_fix_all_control", {
+      action,
+      confirmRestructure: opts.confirmRestructure ?? null,
+    });
+  } catch (e) {
+    throw sidecarReason(e);
+  }
+  return readFixAll(res, "agent_fix_all_control");
+}
+
 export async function listMemories(): Promise<MemorySnapshot> {
   await waitForReady();
   return invoke<MemorySnapshot>("agent_memories");
@@ -471,37 +591,8 @@ export interface ModelOption {
   unavailable?: string;
 }
 
-export interface SlashCommand {
-  name: string;
-  aliases: string[];
-  description: string;
-  /** "built-in" prompt template or a user ".gg/commands" custom command. */
-  source?: "built-in" | "custom";
-}
-
-export interface DiscoveredProject {
-  name: string;
-  path: string;
-  lastActiveDisplay: string;
-  sources: string[];
-}
-
 /** Store a session row came from; absent means a native GG Coder session. */
 export type SessionSource = "ggcoder" | "claude-code" | "codex";
-
-export interface RecentSession {
-  id: string;
-  path: string;
-  preview: string;
-  lastActiveDisplay: string;
-  messageCount: number;
-  chatAgent?: ChatAgentId;
-  /**
-   * Absent (or `ggcoder`) means this resumes directly. A foreign value means
-   * `path` is that tool's own transcript, imported before it opens.
-   */
-  source?: SessionSource;
-}
 
 export interface SwitchModelResult extends ThinkingState {
   provider: string;
@@ -516,51 +607,11 @@ export interface SwitchKenModelResult {
 }
 
 export async function getState(): Promise<AgentState> {
+  await waitForReady();
   return invoke<AgentState>("agent_state");
 }
 
 // ── Progress (Ranks) ─────────────────────────────────────────────────────
-
-/** One named rank of the 1000-level ladder, as computed by the sidecar.
- *  Ranks span 10 levels above level 50, so `level` is the rank's first level. */
-export interface RankLadderEntry {
-  level: number;
-  name: string;
-  tier: number;
-  tierName: string;
-  effectId: string;
-  xpRequired: number;
-}
-
-export interface LevelUpEvent {
-  from: number;
-  to: number;
-  rankName: string;
-}
-
-/** XP/rank snapshot — fully computed sidecar-side; the webview renders it verbatim. */
-export interface ProgressSnapshot {
-  level: number;
-  rankName: string;
-  tier: number;
-  tierName: string;
-  tierGlyph: string;
-  effectId: string;
-  xp: number;
-  xpIntoLevel: number;
-  xpForLevel: number;
-  percent: number;
-  streak: { current: number; best: number };
-  totals: { prompts: number; commits: number; linesShipped: number; projects: number };
-  xpBySource: { prompts: number; commits: number; streakBonus: number };
-  memberSince: string;
-  ladder: RankLadderEntry[];
-  levelUp: LevelUpEvent | null;
-  eventNonce: string | null;
-  /** True only on the frame sent to the window whose run earned the XP —
-   *  gates window-local feedback (sounds, XP chips). Absent on GET /progress. */
-  origin?: boolean;
-}
 
 /** Fetch the current XP/rank snapshot (initial paint; live updates ride `progress` frames). */
 export async function getProgress(): Promise<ProgressSnapshot> {
@@ -570,70 +621,18 @@ export async function getProgress(): Promise<ProgressSnapshot> {
 
 // ── Trophies ─────────────────────────────────────────────────────────────
 
-export type TrophyTier = "bronze" | "silver" | "gold" | "platinum";
-
-/** One trophy, as the sidecar computed it. Secret, unearned ones arrive redacted. */
-export interface Trophy {
-  id: string;
-  title: string;
-  tier: TrophyTier;
-  category: string;
-  description: string;
-  hint: string;
-  goal: number;
-  current: number;
-  /** ISO time it was earned, or null. */
-  unlockedAt: string | null;
-  secret: boolean;
-}
-
-export interface TrophySnapshot {
-  trophies: Trophy[];
-  categories: Array<{ id: string; label: string }>;
-  earned: number;
-  total: number;
-  /** Ids earned by the event this frame came from (empty on a plain refresh). */
-  unlocked: string[];
-  eventNonce: string | null;
-  /** True only on the frame sent to the window whose action earned them. */
-  origin?: boolean;
-}
-
 /** Every trophy, earned or not (initial paint; live updates ride `trophies` frames). */
+
+/** Sessions working with no window; kept current by `background_sessions` events. */
+export async function listBackgroundSessions(): Promise<BackgroundSession[]> {
+  await waitForReady();
+  const result = await invoke<{ sessions?: unknown }>("agent_background_sessions");
+  return Array.isArray(result.sessions) ? (result.sessions as BackgroundSession[]) : [];
+}
+
 export async function getTrophies(): Promise<TrophySnapshot> {
   await waitForReady();
   return invoke<TrophySnapshot>("agent_trophies");
-}
-
-// ── Weekly poll (Home) ───────────────────────────────────────────────────
-
-export interface Poll {
-  id: string;
-  question: string;
-  options: string[];
-  closesAt: number;
-}
-
-/** The open poll as the sidecar sees it. `status` is the poll server's HTTP status (0 = unreachable);
- *  `poll` is null when none is open; `myChoice` is this install's pick. */
-export interface PollState {
-  status: number;
-  poll: Poll | null;
-  counts: number[];
-  total: number;
-  myChoice: number | null;
-  error?: string;
-}
-
-export async function getPoll(): Promise<PollState> {
-  await waitForReady();
-  return invoke<PollState>("agent_poll_get");
-}
-
-/** Vote, or move this install's vote, in the open poll. */
-export async function votePoll(pollId: string, choice: number): Promise<PollState> {
-  await waitForReady();
-  return invoke<PollState>("agent_poll_vote", { pollId, choice });
 }
 
 /** Non-2xx sidecar errors throw from the proxy; also reject a malformed body. */
@@ -654,16 +653,27 @@ export async function setKeepAwake(enabled: boolean): Promise<boolean> {
   return keepAwakeEnabled(await invoke<{ enabled?: unknown }>("agent_keep_awake_set", { enabled }));
 }
 
-// ChatGPT has no meter: plan usage is managed at chatgpt.com/settings/usage.
-export type SubscriptionUsageProvider = "anthropic" | "moonshot";
-
-export interface SubscriptionUsageWindow {
-  kind: "current" | "weekly";
-  label: string;
-  usedPercent: number;
-  /** Unix epoch milliseconds. */
-  resetsAt?: number;
+/** Retitle a listed session, open in a window or not. Resolves to the saved title. */
+export async function renameSession(path: string, title: string): Promise<string> {
+  await waitForReady();
+  const res = await invoke<{ title?: unknown }>("agent_session_rename", { path, title });
+  if (typeof res.title !== "string") throw new Error("rename failed");
+  return res.title;
 }
+
+/**
+ * Move a listed session's conversation (every checkpoint and its images) to
+ * `~/.gg/trash`. Refused while it is open in a window. Resolves to the folder
+ * it went to, where it can be restored from.
+ */
+export async function trashSession(path: string): Promise<string> {
+  await waitForReady();
+  const res = await invoke<{ trashedTo?: unknown }>("agent_session_trash", { path });
+  if (typeof res.trashedTo !== "string") throw new Error("delete failed");
+  return res.trashedTo;
+}
+
+// ChatGPT has no meter: plan usage is managed at chatgpt.com/settings/usage.
 
 export interface SubscriptionUsageProviderSnapshot {
   provider: SubscriptionUsageProvider;
@@ -683,22 +693,6 @@ export async function getSubscriptionUsage(
 ): Promise<SubscriptionUsageProviderSnapshot> {
   await waitForReady();
   return invoke<SubscriptionUsageProviderSnapshot>("agent_usage", { provider });
-}
-
-/**
- * One piece of an enhanced prompt. A `text` segment is verbatim prose; a `term`
- * segment is a corrected technical term the model swapped in, carrying the
- * user's `original` phrasing (and an optional `note`) so the UI can teach the
- * difference via a tooltip. Mirrors the sidecar's PromptSegment.
- */
-export type PromptSegment =
-  { kind: "text"; text: string } | { kind: "term"; text: string; original: string; note?: string };
-
-export interface EnhanceResult {
-  /** The plain rewritten prompt — exactly what gets sent to the agent. */
-  enhanced: string;
-  /** The same prompt split into prose + corrected-term segments for the UI. */
-  segments: PromptSegment[];
 }
 
 /**
@@ -755,6 +749,39 @@ export async function openUrl(url: string): Promise<void> {
     await invoke("open_url", { url });
   } catch (e) {
     await logError(`open_url failed: ${String(e)}`);
+  }
+}
+
+// Asked at most once per launch; until granted, re-checked each time, so allowing
+// it in System Settings later works without a restart.
+let notifyAllowed = false;
+let notifyAsked = false;
+
+/** Show an OS notification when the user has them switched on. */
+export async function notify(title: string, body: string): Promise<void> {
+  if (!isNotificationsEnabled()) return;
+  try {
+    if (!notifyAllowed) notifyAllowed = await isPermissionGranted();
+    if (!notifyAllowed && !notifyAsked) {
+      notifyAsked = true;
+      notifyAllowed = (await requestPermission()) === "granted";
+    }
+    if (!notifyAllowed) return;
+    sendNotification({ title, body });
+  } catch (e) {
+    notifyAllowed = false;
+    await logError(`notify failed: ${String(e)}`);
+  }
+}
+
+/** A PR card's live title and state; null when GitHub can't be reached. */
+export async function getPrStatus(url: string): Promise<PrStatus | null> {
+  try {
+    await waitForReady();
+    return await invoke<PrStatus>("agent_pr_status", { url });
+  } catch (e) {
+    await logError(`agent_pr_status failed: ${String(e)}`);
+    return null;
   }
 }
 
@@ -826,15 +853,6 @@ export async function cancelShellCommand(id: string): Promise<void> {
   }
 }
 
-/** A `!` picker entry: a command the user ran here, or one that fits the project. */
-export interface ShellSuggestion {
-  command: string;
-  /** Times the user ran it in this project; 0 for a project suggestion. */
-  count: number;
-  /** Where a never-run suggestion comes from, e.g. "package.json". */
-  source?: string;
-}
-
 /** The `!` picker's commands for this project, most used first. */
 export async function listShellSuggestions(): Promise<ShellSuggestion[]> {
   try {
@@ -897,24 +915,6 @@ export async function readChatImage(path: string): Promise<string | null> {
   } catch (e) {
     await logError(`read_chat_image failed for ${decoded}: ${String(e)}`);
     return null;
-  }
-}
-
-/**
- * Open an in-memory chat image (a `data:<type>;base64,...` URL from a paste or
- * attachment) in the default image viewer. It has no file of its own, so the
- * app writes a copy into its cache folder and opens that.
- */
-export async function openImageDataUrl(src: string): Promise<void> {
-  const match = /^data:([^;,]+);base64,(.+)$/s.exec(src);
-  if (!match) {
-    await logError("open_image_data skipped: not a base64 data URL");
-    return;
-  }
-  try {
-    await invoke("open_image_data", { mediaType: match[1], data: match[2] });
-  } catch (e) {
-    await logError(`open_image_data failed: ${String(e)}`);
   }
 }
 
@@ -1022,7 +1022,11 @@ export interface PromptMeta {
   livePreview?: {
     url: string;
     element: { selector: string; html: string; tag: string; text: string } | null;
+    /** Picked in this window's own preview panel (no browser chat bubble rules). */
+    inApp?: boolean;
   };
+  /** Sent from a PR card (Ship it / Request changes): which card it answered. */
+  prAnswer?: PrAnswer;
 }
 
 export async function sendPrompt(
@@ -1078,6 +1082,7 @@ export function parseCancelFailure(error: unknown): CancelFailure {
 
 export async function cancel(): Promise<CancelResult> {
   try {
+    await waitForReady();
     return await invoke<CancelResult>("agent_cancel");
   } catch (error) {
     const failure = parseCancelFailure(error);
@@ -1162,9 +1167,20 @@ export async function setAutopilot(enabled: boolean): Promise<boolean> {
 /** Accept the pending plan. Rejects when the sidecar refused it (a run still
  *  finishing, or the plan couldn't be activated) — the caller must NOT send
  *  the "implement it now" prompt then. */
-export async function acceptPlan(planPath: string | null): Promise<void> {
+/**
+ * Accept the pending plan, then (with `implement`) send its "implement it now"
+ * prompt in the same call, so both reach the session Accept was clicked in even
+ * if the window switches conversation meanwhile.
+ */
+export async function acceptPlan(
+  planPath: string | null,
+  implement?: { text: string; meta?: PromptMeta },
+): Promise<void> {
   try {
-    await invoke("agent_accept_plan", { planPath });
+    await invoke("agent_accept_plan", {
+      planPath,
+      implement: implement ? { text: implement.text, meta: implement.meta ?? null } : null,
+    });
   } catch (e) {
     await logError(`agent_accept_plan failed: ${String(e)}`);
     throw e;
@@ -1177,6 +1193,8 @@ export async function acceptPlan(planPath: string | null): Promise<void> {
 export interface HistoryEntry {
   role: "user" | "assistant";
   text: string;
+  /** Epoch ms the message was recorded, when known. */
+  at?: number;
   /** Attached image data URLs, reconstructed so they re-render on resume. */
   images?: string[];
   /** Attached files and videos, by name. */
@@ -1232,6 +1250,12 @@ export interface HistoryEntry {
     truncated: boolean;
     error?: string;
   };
+  /** Where the conversation reopened for its branch. */
+  checkoutNotice?: string;
+  /** A PR card, at the place the live card went. */
+  prCard?: PrCardData;
+  /** On a user row: the PR card this message answered. */
+  prAnswer?: PrAnswer;
   /** Tool-produced images rendered inline (same as live `images` items),
    *  reconstructed from ImageContent blocks in persisted tool results. */
   toolImages?: Array<{ src: string; path?: string }>;
@@ -1428,9 +1452,15 @@ export async function openRouterCatalog(
  * login hub the sidecar may still be booting, and invoking early throws the
  * "sidecar not ready" error users hit when clicking Continue.
  */
-export async function authOAuthStart(provider: string): Promise<void> {
+export async function authOAuthStart(
+  provider: string,
+  options: { account?: "new" } = {},
+): Promise<void> {
   await waitForReady();
-  await invoke("agent_auth_oauth_start", { provider });
+  await invoke("agent_auth_oauth_start", {
+    provider,
+    ...(options.account ? { account: options.account } : {}),
+  });
 }
 
 /** Submit a pasted OAuth code to an in-flight login. Sidecar-proxied like start. */
@@ -1496,19 +1526,12 @@ export async function authLogout(provider: string, method?: AuthMethod | "legacy
 /** Start a fresh session (clears history) for this window's current project. */
 export async function newSession(): Promise<void> {
   try {
+    await waitForReady();
     await invoke("agent_new_session");
   } catch (e) {
     await logError(`agent_new_session failed: ${String(e)}`);
     throw e;
   }
-}
-
-/** A radio station available to play in this window. */
-export interface RadioStation {
-  id: string;
-  name: string;
-  description: string;
-  url: string;
 }
 
 export interface RadioState {
@@ -1567,6 +1590,7 @@ export interface QueuedMessage {
  */
 export async function cancelQueued(id: string): Promise<boolean | null> {
   try {
+    await waitForReady();
     const res = await invoke<{ cancelled?: boolean; queued?: QueuedMessage[] }>(
       "agent_cancel_queued",
       { id },
@@ -1584,6 +1608,7 @@ export type KillTaskResult = { ok: true; message: string | null } | { ok: false;
 /** Stop a background task by id. */
 export async function killTask(id: string): Promise<KillTaskResult> {
   try {
+    await waitForReady();
     const res = await invoke<{ message?: string }>("agent_kill_task", { id });
     return { ok: true, message: res.message ?? null };
   } catch (e) {
@@ -1642,31 +1667,119 @@ export async function setThinkingLevel(level: string | null): Promise<ThinkingSt
   return invoke<ThinkingState>("agent_set_thinking", { level });
 }
 
-export interface GitHubItem {
-  number: number;
-  title: string;
-  url: string;
-  author: string;
-  updatedAt: string;
-  draft?: boolean;
-}
-export interface ChangedFile {
-  path: string;
-  added: number | null;
-  removed: number | null;
-  status: "M" | "A" | "D" | "R";
-}
-export interface GitOverview {
-  /** null when GitHub couldn't be asked (no gh, not signed in, not GitHub). */
-  issues: GitHubItem[] | null;
-  pulls: GitHubItem[] | null;
-  changes: ChangedFile[];
-}
-
 /** The Git panel's issues, pull requests and changed files for this project. */
 export async function getGitOverview(): Promise<GitOverview> {
   await waitForReady();
   return invoke<GitOverview>("agent_git_overview");
+}
+
+/** What the Git panel's ship button would do now, and why it can't when it can't. */
+export async function getGitShipState(): Promise<GitShipStatus> {
+  await waitForReady();
+  return invoke<GitShipStatus>("agent_git_ship_state");
+}
+
+/** An AI commit message for the working tree's changes (a plain fallback on failure). */
+export async function writeGitCommitMessage(): Promise<GitCommitMessage> {
+  await waitForReady();
+  return invoke<GitCommitMessage>("agent_git_ship_message");
+}
+
+/**
+ * Run the ship action the user confirmed (`kind` must still match the repo).
+ * Git's own failure comes back as `{ ok: false }`; refusals reject.
+ */
+export async function shipGitChanges(
+  kind: GitShipActionKind,
+  message: string,
+  newBranch = false,
+): Promise<GitShipResponse> {
+  await waitForReady();
+  return invoke<GitShipResponse>("agent_git_ship", { kind, message, newBranch });
+}
+
+export interface GitBranchRow {
+  name: string;
+  current: boolean;
+  /** Another worktree that has this branch checked out, or null. */
+  worktree: string | null;
+  /** Last commit time, Unix seconds. */
+  updatedAt: number;
+}
+
+export interface GitBranches {
+  current: string | null;
+  branches: GitBranchRow[];
+  /** Other windows on this checkout ("2 other open GG Coder windows"), or null. */
+  sharedWith: string | null;
+  /** Why switching is unavailable right now, or null. */
+  locked: string | null;
+  /** The command a new worktree runs first (an install), or null. */
+  setup: string | null;
+}
+
+/** Where a picked branch opens when other windows share this folder. */
+export type BranchPlacement = "worktree" | "here";
+
+/** Local branches for the Git panel's branch picker. */
+export async function getGitBranches(): Promise<GitBranches> {
+  await waitForReady();
+  return invoke<GitBranches>("agent_git_branches");
+}
+
+export type GitBranchSwitch =
+  | { kind: "switched" | "unchanged"; branch: string }
+  /** This window should re-open in `path` (its own worktree) and resume `sessionPath`. */
+  | { kind: "moved"; branch: string; path: string; sessionPath: string | null };
+
+/**
+ * Put this window on `branch` (creating it from the current commit when
+ * `create`). Rejects with git's reason when the switch can't happen.
+ */
+export async function switchGitBranch(
+  branch: string,
+  create: boolean,
+  placement: BranchPlacement = "worktree",
+): Promise<GitBranchSwitch> {
+  await waitForReady();
+  return invoke<GitBranchSwitch>("agent_git_switch_branch", { branch, create, placement });
+}
+
+export interface GitWorktree {
+  path: string;
+  /** Checked-out branch, or null when detached. */
+  branch: string | null;
+  /** Made by GG Coder: removable from Home. */
+  managed: boolean;
+  /** The folder was deleted outside git. */
+  missing: boolean;
+  /** Uncommitted changes. */
+  dirty: number;
+  /** Commits the main folder's branch doesn't have. */
+  ahead: number;
+  /** On a detached HEAD: commits no branch has, lost if it is removed. 0 on a branch. */
+  unreferenced: number;
+}
+
+export interface GitWorktrees {
+  mainPath: string | null;
+  mainBranch: string | null;
+  worktrees: GitWorktree[];
+}
+
+/** A project's git worktrees with their status, for Home. */
+export async function listGitWorktrees(cwd: string): Promise<GitWorktrees> {
+  await waitForReady();
+  return invoke<GitWorktrees>("agent_git_worktrees", { cwd });
+}
+
+/**
+ * Remove a GG-made worktree's folder; its branch stays. Rejects with the reason
+ * (uncommitted changes without `force`, a window open in it).
+ */
+export async function removeGitWorktree(cwd: string, path: string, force: boolean): Promise<void> {
+  await waitForReady();
+  await invoke("agent_git_remove_worktree", { cwd, path, force });
 }
 
 /** List workflow (prompt-template) slash commands the agent can run. */
@@ -1864,34 +1977,6 @@ export interface GoalStateInfo {
   critterModel?: string | null;
 }
 
-/** One attached context item; kind comes from the filesystem. */
-export interface GoalContextItem {
-  path: string;
-  kind: "folder" | "file";
-}
-
-/** Mirrors ggcoder `app-sidecar/goal-routes.ts` GoalSummary. */
-export interface GoalSummary {
-  id: string;
-  name: string;
-  goal: string;
-  context: GoalContextItem[];
-  /** The goal's folder: the coordinator session's cwd. */
-  path: string;
-  createdAt: string;
-  lastActiveMs: number;
-  lastActiveDisplay: string;
-  /** Newest session to resume; null starts the coordinator fresh. */
-  latestSessionPath: string | null;
-  /**
-   * Where the goal stands: briefing (not started), running (working right
-   * now), paused (by the user), interrupted (cut off mid-work: the app closed
-   * or it was stopped), or idle (started, not working). Absent from an older
-   * sidecar: treat as idle.
-   */
-  status?: "briefing" | "running" | "paused" | "interrupted" | "idle";
-}
-
 /** Every Goal, most recently active first. */
 export async function listGoals(): Promise<GoalSummary[]> {
   try {
@@ -2028,6 +2113,34 @@ export async function listSessions(
   }
 }
 
+/** One page of a project's sessions, and whether older ones exist. */
+export interface SessionPage {
+  sessions: RecentSession[];
+  hasMore: boolean;
+}
+
+/**
+ * A project's newest `limit` coding sessions, or with `query`, its saved
+ * sessions whose title matches (the whole history, not just the newest).
+ */
+export async function listSessionPage(
+  cwd: string,
+  options: { limit: number; query?: string },
+): Promise<SessionPage> {
+  try {
+    const res = await invoke<{ sessions?: RecentSession[]; hasMore?: boolean }>("agent_sessions", {
+      cwd,
+      chatAgent: null,
+      limit: options.limit,
+      query: options.query?.trim() || null,
+    });
+    return { sessions: res.sessions ?? [], hasMore: res.hasMore === true };
+  } catch (e) {
+    await logError(`agent_sessions page failed: ${String(e)}`);
+    throw e;
+  }
+}
+
 /**
  * Re-point this window's agent at a workspace: respawns the sidecar at `cwd`,
  * optionally resuming `sessionPath`. The caller re-runs the ready flow after.
@@ -2044,6 +2157,14 @@ export async function selectWorkspace(
     cwd,
     sessionPath: sessionPath ?? null,
   });
+}
+
+/** Rust's answer to a switch that a newer one in the same window replaced. */
+const SUPERSEDED_SELECTION = "session selection was superseded";
+
+/** A switch dropped for a newer one: not a failure, the newer switch is what opens. */
+export function isSupersededSelection(e: unknown): boolean {
+  return (e instanceof Error ? e.message : String(e)) === SUPERSEDED_SELECTION;
 }
 
 /** Re-point this window at a coding project. */
@@ -2139,6 +2260,15 @@ export async function setUpdateAvailable(version: string | null): Promise<void> 
   }
 }
 
+/** Tell the tray which sessions are working with no window, for its live rows. */
+export async function setTrayBackground(sessions: readonly BackgroundSession[]): Promise<void> {
+  try {
+    await invoke("set_tray_background", { sessions });
+  } catch (e) {
+    await logError(`set_tray_background failed: ${String(e)}`);
+  }
+}
+
 /**
  * Tell the tray whether Remote (the Telegram serve loop) is running, so its menu
  * item reads "Remote" or "Remote · Turn off".
@@ -2197,6 +2327,100 @@ export interface WindowOrderEvent {
 export async function onWindowOrder(cb: (e: WindowOrderEvent) => void): Promise<() => void> {
   const un = await appWindow.listen<WindowOrderEvent>("window-order", (e) => cb(e.payload));
   return un;
+}
+
+// ── Live sessions across windows (Rust's window_sessions.rs) ───────────────
+
+/** A session's state as the sidebar shows it. */
+export type SessionStatus = "run" | "ask" | "bad" | "ok" | "stop" | "idle";
+
+/** The kind of session a window holds; a Goal is a code window with a goal. */
+export type WindowSessionMode = "code" | "chat" | "goal" | "motion";
+
+/** What one workspace window is working on right now. */
+export interface WindowSession {
+  label: string;
+  mode: WindowSessionMode;
+  cwd: string | null;
+  sessionPath: string | null;
+  title: string | null;
+  status: SessionStatus;
+  /** The project it belongs to when it works in a GG-made worktree of it (Fix all). */
+  ggWorktreeOf?: string | null;
+  /** Its finished run left checks or a plan open (the activity bar's "unverified"). */
+  unverified?: boolean;
+}
+
+/** Tell every window what THIS window is working on. Native: no sidecar. */
+export async function reportWindowSession(
+  report: Omit<WindowSession, "label"> & { open: boolean },
+): Promise<void> {
+  try {
+    await invoke("report_window_session", { report });
+  } catch (e) {
+    await logError(`report_window_session failed: ${String(e)}`);
+  }
+}
+
+/** Every window's current entry. Empty when the registry can't be read. */
+export async function listWindowSessions(): Promise<WindowSession[]> {
+  try {
+    return await invoke<WindowSession[]>("list_window_sessions");
+  } catch (e) {
+    await logError(`list_window_sessions failed: ${String(e)}`);
+    return [];
+  }
+}
+
+/**
+ * Show this window if it was built hidden (new and tiled windows wait for
+ * their first frame, so they never appear blank or mid-layout). A no-op for
+ * a window already showing. Native: no sidecar.
+ */
+export async function revealWindow(): Promise<void> {
+  try {
+    await invoke("reveal_window");
+  } catch (e) {
+    await logError(`reveal_window failed: ${String(e)}`);
+  }
+}
+
+/** Whether any GG Coder window has focus. False when it can't be told, so news isn't lost. */
+export async function isAppFocused(): Promise<boolean> {
+  try {
+    return await invoke<boolean>("app_focused");
+  } catch (e) {
+    await logError(`app_focused failed: ${String(e)}`);
+    return false;
+  }
+}
+
+/** Bring another workspace window to the front. */
+export async function focusWindow(label: string): Promise<void> {
+  await invoke("focus_window", { label });
+}
+
+/**
+ * Open a session in a new window, leaving this one (and its running agent)
+ * alone. The new window opens straight into the session.
+ */
+export async function openSessionWindow(target: {
+  mode: WorkspaceMode;
+  chatAgent?: ChatAgentId;
+  cwd: string;
+  sessionPath: string | null;
+}): Promise<void> {
+  await invoke("open_session_window", {
+    mode: target.mode,
+    chatAgent: target.chatAgent ?? "general",
+    cwd: target.cwd,
+    sessionPath: target.sessionPath,
+  });
+}
+
+/** Subscribe THIS window to the live list. Returns an unlisten fn. */
+export async function onWindowSessions(cb: (list: WindowSession[]) => void): Promise<() => void> {
+  return await appWindow.listen<WindowSession[]>("window-sessions", (e) => cb(e.payload));
 }
 
 // ── Local models (Ollama + user-added endpoints) ───────────
@@ -2296,20 +2520,6 @@ export interface HfSearchResult {
   downloads: number;
   likes: number;
   updatedAt: string | null;
-}
-
-/** Live state of the one `ollama pull` the sidecar runs at a time. */
-export interface HfPullState {
-  repo: string;
-  /** Full local model id once pulled, e.g. `hf.co/org/repo:Q4_K_M`. */
-  model: string;
-  tag: string | null;
-  file: string;
-  sizeBytes: number;
-  phase: "preparing" | "downloading" | "verifying" | "success" | "error";
-  percent: number;
-  detail?: string;
-  error?: string;
 }
 
 /** Progress event for the active pull; same shape as `HfPullState`. */
@@ -2419,22 +2629,20 @@ export async function stopServe(): Promise<void> {
   await invoke("agent_serve_stop");
 }
 
-/** This window's live preview: the running web app in the browser, with the chat on it. */
-export interface LivePreviewStatus {
-  running: boolean;
-  /** The link to open in the browser. */
-  url: string | null;
-  /** The dev server it shows. */
-  target: string | null;
-  /** No dev server was found: ask the user for its address. */
-  needsUrl?: boolean;
-  error?: string;
-}
-
-/** Start (or reuse) the live preview. `url` is a dev server address the user typed. */
-export async function startLivePreview(url?: string): Promise<LivePreviewStatus> {
+/**
+ * Start (or reuse) the live preview. `url` is a dev server address the user
+ * typed. `inApp` is true from the window's preview panel, false from the
+ * browser path, and left out to keep whatever the window last chose.
+ */
+export async function startLivePreview(
+  url?: string,
+  opts: { inApp?: boolean } = {},
+): Promise<LivePreviewStatus> {
   await waitForReady();
-  return invoke<LivePreviewStatus>("live_preview_start", { url: url ?? null });
+  return invoke<LivePreviewStatus>("live_preview_start", {
+    url: url ?? null,
+    ...(opts.inApp !== undefined ? { inApp: opts.inApp } : {}),
+  });
 }
 
 /** Stop the live preview and close its session. */
@@ -2446,6 +2654,52 @@ export async function stopLivePreview(): Promise<LivePreviewStatus> {
 export async function getLivePreviewStatus(): Promise<LivePreviewStatus> {
   await waitForReady();
   return invoke<LivePreviewStatus>("live_preview_status");
+}
+
+/** One of the project's pages, read from its framework's file-based routes. */
+export interface LivePreviewPage {
+  /** Its path on the dev server, e.g. `/checkout/payment`. */
+  route: string;
+  name: string;
+  /** The framework's route group, else the first path segment ("" for `/`). */
+  group: string;
+  /** The file that renders it, relative to the project. */
+  file: string;
+}
+
+/**
+ * How a project shows its UI: a web dev server, plain pages, a desktop app's
+ * web windows, a phone app, a native desktop app, or a command-line app.
+ */
+export type PreviewStack =
+  | { kind: "web" }
+  | { kind: "site" }
+  | { kind: "desktop"; shell: string }
+  | {
+      kind: "mobile";
+      framework: "Expo" | "React Native" | "Flutter" | "iOS" | "Android";
+      /** Which simulators can show here (absent from an older sidecar). */
+      tools?: { ios: boolean; android: boolean; idb: boolean };
+    }
+  | { kind: "native"; toolkit: string }
+  | { kind: "cli"; language: string };
+
+export interface LivePreviewPages {
+  pages: LivePreviewPage[];
+  /** Absent from an older sidecar. */
+  stack?: PreviewStack;
+  /** False when the project has no dev script and no web entry point. */
+  hasWebApp: boolean;
+  /** How the project's dev server starts, e.g. `pnpm dev`. */
+  devCommand: string | null;
+  /** Where the web app lives in the project ("" for the project itself). */
+  appDir: string;
+}
+
+/** This window project's pages for the preview strip. */
+export async function getLivePreviewPages(): Promise<LivePreviewPages> {
+  await waitForReady();
+  return invoke<LivePreviewPages>("live_preview_pages");
 }
 
 // ── Agent Steroids (local code corpus) ────────────────────────
@@ -2488,23 +2742,6 @@ export function onSteroidsChange(cb: (status: SteroidsStatus) => void): () => vo
 }
 
 // ── MCP server management (mirrors `ggcoder mcp`) ────────────
-
-/** One configured MCP server joined with its live connection status. */
-export interface McpServerRow {
-  name: string;
-  scope: "global" | "project";
-  ok: boolean;
-  toolCount: number;
-  error?: string;
-  /** "http" for http/sse transports, "stdio" for spawned processes. */
-  kind: "stdio" | "http";
-  /** Transport summary for display (URL or command+args). */
-  summary: string;
-  /** True when the server returned 401 and needs an interactive OAuth login. */
-  requiresAuth?: boolean;
-  /** gg-safe: one line per tool hidden from the model, and why. */
-  warning?: string;
-}
 
 /** Outcome of adding an MCP server from a pasted command line. */
 export interface AddMcpResult {
