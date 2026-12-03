@@ -10,7 +10,7 @@ import {
   type PhoneShellCommand,
   type PhoneWindowInfo,
 } from "./phone-control.js";
-import type { AskQuestion, AskUserResult } from "../core/ask-user.js";
+import type { AskQuestion, AskUserResult } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 
 const APP_TOKEN = "app-token";
 

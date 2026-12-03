@@ -1,5 +1,5 @@
 import type { Message } from "@abukhaled/gg-ai";
-import { buildEnvDeltaMessage } from "../core/env-delta.js";
+import { buildEnvDeltaMessage } from "@abukhaled/gg-engine/internal/core/env-delta.js";
 
 /**
  * How the TUI tells the model that `/add-dir` or `/remove-dir` changed the

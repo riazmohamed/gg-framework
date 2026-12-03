@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Message, Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 import type { AgentTool } from "@abukhaled/gg-agent";
-import { buildSystemPrompt } from "../../system-prompt.js";
-import type { LanguageId } from "../../core/language-detector.js";
-import type { Skill } from "../../core/skills.js";
-import { applyAsyncSubagentPolicy } from "../../core/subagent-policy.js";
+import { buildSystemPrompt } from "@abukhaled/gg-engine/internal/system-prompt.js";
+import type { LanguageId } from "@abukhaled/gg-engine/internal/core/language-detector.js";
+import type { Skill } from "@abukhaled/gg-engine/internal/core/skills.js";
+import { applyAsyncSubagentPolicy } from "@abukhaled/gg-engine/internal/core/subagent-policy.js";
 
 /** Options accepted by {@link useModeState.rebuildSystemPrompt}. */
 export interface RebuildSystemPromptOptions {

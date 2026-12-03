@@ -3,7 +3,7 @@ import {
   resolveCacheTtl,
   type CacheExpiryStatus,
   type CacheTouch,
-} from "../core/cache-expiry.js";
+} from "@abukhaled/gg-engine/internal/core/cache-expiry.js";
 
 export interface CacheRoute {
   provider: string;

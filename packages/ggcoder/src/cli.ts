@@ -25,6 +25,7 @@ process.on("unhandledRejection", (reason) => {
 // Node emits entries for marks, measures, resource timing (HTTP), DNS, net, etc.
 // Without clearing, these accumulate across every LLM call and tool execution.
 import { PerformanceObserver, performance } from "node:perf_hooks";
+import "./subagent-entry-path.js";
 {
   const allTypes = PerformanceObserver.supportedEntryTypes.filter(
     (t) => t !== "gc" && t !== "function",
@@ -60,45 +61,24 @@ import {
   loadTelegramConfig,
   saveTelegramConfig,
   isValidBotTokenFormat,
-} from "./core/telegram-config.js";
+} from "@abukhaled/gg-engine/internal/core/telegram-config.js";
 import { runAgentHomeMode } from "./modes/agent-home-mode.js";
 import { renderSessionSelector } from "./ui/sessions.js";
 import type { CompletedItem } from "./ui/app-items.js";
 import type { AgentTool } from "@abukhaled/gg-agent";
-import { segmentDisplayText, stripDoneMarkers } from "./utils/plan-steps.js";
+import {
+  segmentDisplayText,
+  stripDoneMarkers,
+} from "@abukhaled/gg-engine/internal/utils/plan-steps.js";
 import { formatUserError } from "./utils/error-handler.js";
 import type { Message, Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 import type { ThemeName } from "./ui/theme/theme.js";
-import { AuthStorage, readStoredBaseUrlSync } from "./core/auth-storage.js";
-import { apiKeyStorageKeys } from "@abukhaled/gg-core";
-import { SessionManager, type TurnMetricPayload } from "./core/session-manager.js";
-import { importForeignSession } from "./core/foreign-session-import.js";
-import { ensureAppDirs, getAppPaths, loadSavedSettings, projectScopeAllowed } from "./config.js";
-import { initLogger, log, closeLogger } from "./core/logger.js";
-import { setStreamDiagnostic } from "@abukhaled/gg-agent";
-import { streamDiagLevel } from "./core/stream-diag-level.js";
-import { setProviderDiagnostic } from "@abukhaled/gg-ai";
-import { buildSystemPrompt } from "./system-prompt.js";
-import { PROMPT_COMMANDS } from "./core/prompt-commands.js";
-import { matchPromptCommand } from "./core/prompt-command-expansion.js";
-import { createTools } from "./tools/index.js";
-import { cleanupToolOutputs } from "./tools/overflow.js";
-import { startThreatFeedSync } from "./core/threat-feed.js";
-import { createTuiSafetyWatch } from "./ui/safety-watch.js";
-import { pruneDiagnosticsRecords } from "./core/internal-diagnostics.js";
-import { spawnedTasks, type SpawnedTaskArgs } from "./tools/subagent-shared.js";
-import { CheckpointStore, pruneCheckpointSessions } from "./core/checkpoint-store.js";
-import { shouldCompact, compact } from "./core/compaction/compactor.js";
 import {
-  createCompactedSessionCheckpoint,
-  formatRestoreInfoText,
-  getRestoredMessagesForDisplay,
-  sourceFingerprint,
-} from "./core/session-compaction.js";
-import { setEstimatorModel } from "./core/compaction/token-estimator.js";
-import { resolveCompactionPolicy } from "./core/compaction/policy.js";
-import { findUserSessionPrompt } from "./core/session-preview.js";
-import {
+  AuthStorage,
+  readStoredBaseUrlSync,
+  apiKeyStorageKeys,
+  log,
+  closeLogger,
   getAuthStorageKeys,
   getContextWindow,
   getDefaultModel,
@@ -106,17 +86,61 @@ import {
   getModel,
   getModelsForProvider,
   isPaidModel,
-} from "./core/model-registry.js";
-import { MCPClientManager, getAllMcpServers, usesZaiMcpServers } from "./core/mcp/index.js";
+} from "@abukhaled/gg-core";
+import {
+  SessionManager,
+  type TurnMetricPayload,
+} from "@abukhaled/gg-engine/internal/core/session-manager.js";
+import {
+  ensureAppDirs,
+  getAppPaths,
+  loadSavedSettings,
+  projectScopeAllowed,
+} from "@abukhaled/gg-engine/internal/config.js";
+import { initLogger } from "@abukhaled/gg-engine/internal/core/logger.js";
+import { liveGoalDirs } from "@abukhaled/gg-engine/internal/core/goals-store.js";
+import { trashFor } from "@abukhaled/gg-engine/internal/core/trash.js";
+import { setStreamDiagnostic } from "@abukhaled/gg-agent";
+import { streamDiagLevel } from "@abukhaled/gg-engine/internal/core/stream-diag-level.js";
+import { setProviderDiagnostic } from "@abukhaled/gg-ai";
+import { buildSystemPrompt } from "@abukhaled/gg-engine/internal/system-prompt.js";
+import { PROMPT_COMMANDS } from "@abukhaled/gg-engine/internal/core/prompt-commands.js";
+import { matchPromptCommand } from "@abukhaled/gg-engine/internal/core/prompt-command-expansion.js";
+import { createTools } from "@abukhaled/gg-engine/internal/tools/index.js";
+import { cleanupToolOutputs } from "@abukhaled/gg-engine/internal/tools/overflow.js";
+import { pruneDiagnosticsRecords } from "@abukhaled/gg-engine/internal/core/internal-diagnostics.js";
+import {
+  spawnedTasks,
+  type SpawnedTaskArgs,
+} from "@abukhaled/gg-engine/internal/tools/subagent-shared.js";
+import {
+  CheckpointStore,
+  pruneCheckpointSessions,
+} from "@abukhaled/gg-engine/internal/core/checkpoint-store.js";
+import { shouldCompact, compact } from "@abukhaled/gg-engine/internal/core/compaction/compactor.js";
+import {
+  createCompactedSessionCheckpoint,
+  formatRestoreInfoText,
+  getRestoredMessagesForDisplay,
+  sourceFingerprint,
+} from "@abukhaled/gg-engine/internal/core/session-compaction.js";
+import { setEstimatorModel } from "@abukhaled/gg-engine/internal/core/compaction/token-estimator.js";
+import { resolveCompactionPolicy } from "@abukhaled/gg-engine/internal/core/compaction/policy.js";
+import { findUserSessionPrompt } from "@abukhaled/gg-engine/internal/core/session-preview.js";
+import {
+  MCPClientManager,
+  getAllMcpServers,
+  usesZaiMcpServers,
+} from "@abukhaled/gg-engine/internal/core/mcp/index.js";
 import { runLogin, runLogout, runDoctor } from "./cli/auth.js";
 import { runMcp } from "./cli/mcp.js";
 import { runLocal } from "./cli/local.js";
 import { runSteroids } from "./cli/steroids.js";
 import { runOpenRouter } from "./cli/openrouter.js";
-import { loadOpenRouterCatalog } from "./core/openrouter-catalog-store.js";
-import { loadOpenCodeCatalogs } from "./core/opencode-startup.js";
+import { loadOpenRouterCatalog } from "@abukhaled/gg-engine/internal/core/openrouter-catalog-store.js";
+import { loadOpenCodeCatalogs } from "@abukhaled/gg-engine/internal/core/opencode-startup.js";
 import { runHf } from "./cli/hf.js";
-import { scanLocalModels } from "./core/local-scan.js";
+import { scanLocalModels } from "@abukhaled/gg-engine/internal/core/local-scan.js";
 import {
   CLI_VERSION,
   clearVisibleScreen,
@@ -124,18 +148,24 @@ import {
   renderLogoBlock,
   requireInteractiveTTY,
 } from "./cli/shared.js";
-import { discoverAgents } from "./core/agents.js";
-import { applyAsyncSubagentPolicy } from "./core/subagent-policy.js";
-import { blockedSkillNotice, discoverSkillsWithBlocked } from "./core/skills.js";
+import { discoverAgents } from "@abukhaled/gg-engine/internal/core/agents.js";
+import { applyAsyncSubagentPolicy } from "@abukhaled/gg-engine/internal/core/subagent-policy.js";
+import {
+  blockedSkillNotice,
+  discoverSkillsWithBlocked,
+} from "@abukhaled/gg-engine/internal/core/skills.js";
 import path from "node:path";
 import chalk from "chalk";
-import { checkAndAutoUpdate } from "./core/auto-update.js";
+import { checkAndAutoUpdate } from "@abukhaled/gg-engine/internal/core/auto-update.js";
 
 import { routeCliCommandInput, type CliSubcommandName } from "./cli/command-routing.js";
 import { parseThinkingLevel } from "./cli/thinking-arg.js";
 import { createTuiAskUserHost } from "./ui/ask-user-host.js";
 import { createTuiElicitHost } from "./ui/mcp-elicit-host.js";
-import { KeepAwake } from "./core/keep-awake.js";
+import { KeepAwake } from "@abukhaled/gg-engine/internal/core/keep-awake.js";
+import { importForeignSession } from "@abukhaled/gg-engine/internal/core/foreign-session-import.js";
+import { startThreatFeedSync } from "@abukhaled/gg-engine/internal/core/threat-feed.js";
+import { createTuiSafetyWatch } from "./ui/safety-watch.js";
 
 function printHelp(): void {
   // Clear the visible viewport for a clean look without erasing scrollback.
@@ -1006,7 +1036,7 @@ async function runInkTUI(opts: {
         }
 
         const restoredMessages = getRestoredMessagesForDisplay(messages);
-        const restoredDisplayItems = sessionManager.getDisplayItems(
+        const restoredDisplayItems = sessionManager.getDisplayItems<CompletedItem>(
           loaded.entries,
           loaded.header.leafId,
         );
@@ -1044,8 +1074,15 @@ async function runInkTUI(opts: {
   {
     const { sessionRetentionDays } = loadSavedSettings(paths.settingsFile);
     const keepPaths = sessionPath ? [sessionPath] : [];
-    void sessionManager
-      .runMaintenance({ retentionDays: sessionRetentionDays, keepPaths })
+    void liveGoalDirs(paths.agentDir)
+      .then((keepCwds) =>
+        sessionManager.runMaintenance({
+          retentionDays: sessionRetentionDays,
+          keepPaths,
+          keepCwds,
+          trashDir: trashFor(paths.agentDir, paths.sessionsDir),
+        }),
+      )
       .then((metrics) => {
         if (metrics.deletedFiles > 0 || metrics.archivedFiles > 0 || metrics.failures > 0) {
           log("INFO", "session", "Session maintenance complete", {

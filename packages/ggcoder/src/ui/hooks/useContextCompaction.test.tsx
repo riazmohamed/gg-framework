@@ -2,18 +2,21 @@ import React, { useEffect, useRef, useState } from "react";
 import { render } from "ink";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message, Provider, Usage } from "@abukhaled/gg-ai";
-import type * as CompactorModule from "../../core/compaction/compactor.js";
-import type { SettingsManager } from "../../core/settings-manager.js";
-import type { ClaudeCodeProcess } from "../../core/claude-code/complete.js";
+import type * as CompactorModule from "@abukhaled/gg-engine/internal/core/compaction/compactor.js";
+import type { SettingsManager } from "@abukhaled/gg-engine/internal/core/settings-manager.js";
 import type { CompletedItem } from "../app-items.js";
 import { useContextCompaction } from "./useContextCompaction.js";
-import { getCalibratedRatio, setEstimatorModel } from "../../core/compaction/token-estimator.js";
+import {
+  getCalibratedRatio,
+  setEstimatorModel,
+} from "@abukhaled/gg-engine/internal/core/compaction/token-estimator.js";
+import { type ClaudeCodeProcess } from "@abukhaled/gg-engine/internal/core/claude-code/complete.js";
 
 const compactMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../../core/compaction/compactor.js", async () => {
+vi.mock("@abukhaled/gg-engine/internal/core/compaction/compactor.js", async () => {
   const actual = await vi.importActual<typeof CompactorModule>(
-    "../../core/compaction/compactor.js",
+    "@abukhaled/gg-engine/internal/core/compaction/compactor.js",
   );
   return { ...actual, compact: compactMock };
 });

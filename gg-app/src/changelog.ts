@@ -22,6 +22,98 @@ export interface ChangelogEntry {
 /** Newest first. Prepended by the `/release` flow. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.134.0",
+    date: "2026-12-04",
+    items: [
+      "Opening a saved session is now about twice as fast, and the row lights up the instant you click it. With the `Feature map` open, hopping between Code sessions went from nearly half a second to about `70 ms`, and long conversations show their newest messages first so you are reading right away.",
+      "Every mode now drops you straight into work. `Chat` and `Motion` open a fresh session the moment you click, `Code` greets you with your recent projects, and `Goal` opens a clean setup page. Stopped runs now show a clear cross in the sidebar too.",
+      "Your screenshots stay put. I fixed a sneaky bug that could turn images in older conversations into broken pictures after you came back and kept chatting.",
+      "If an update ever fails to install, I now tell you straight away with `Retry` and a direct `Download` link, instead of quietly restarting on the old version.",
+      "GG Coder now opens with a little flourish: `GG` condenses out of coral dust while everything loads, then melts away into your workspace.",
+    ],
+  },
+  {
+    version: "0.133.0",
+    date: "2026-12-03",
+    items: [
+      "Your chats now know what time it is. A quiet marker shows when a conversation `Started`, and when you come back hours later it tells you, like `3 hours later`. Hover or tab onto any message to see exactly when it was sent.",
+      "`Fix all` is smarter and more honest. Anything that needs your eye now sits right inside the Fixes box under `needs a look`, one tidy row each with its reason in a line or two. I also stopped chasing false alarms: tests named after a file count, config files are left alone, and side projects with their own setup get their own checks.",
+      "Cleaning up is safe now. Old conversations and stale uploads go to a `7-day` trash instead of vanishing, so anything tidied away by mistake can still come back.",
+      "Sessions running in a GG worktree now show up under their project in the sidebar, right where you expect them.",
+    ],
+  },
+  {
+    version: "0.132.0",
+    date: "2026-12-03",
+    items: [
+      "The `Live preview` now keeps itself up to date. Every time a file changes, the page updates on its own, usually in under a second, keeping your scroll spot. No more asking me to refresh. If the page breaks, you see why right in the pane, and I hear about it too while I am working.",
+      "Phone apps now run right inside the preview. Your `iOS Simulator` or Android emulator screen shows up in the pane, and Flutter apps hot reload the moment I save. Native desktop apps rebuild by themselves after each change, and command-line apps rerun with their colourful output on show.",
+      "Plain websites with no dev server just work. I serve your project's real folders straight into the preview, with no extra server and no copied files.",
+      "`Fix all` is friendlier to start. Hide the dialog while it sets up and keep working, and when a check fails, its output tucks neatly behind `Show output`.",
+    ],
+  },
+  {
+    version: "0.131.1",
+    date: "2026-12-03",
+    items: [
+      "`Fix all` is now rock solid when you pause and pick it back up. A resumed run always wraps up cleanly as finished, instead of sometimes claiming it was `interrupted`, especially on Windows.",
+    ],
+  },
+  {
+    version: "0.131.0",
+    date: "2026-12-03",
+    items: [
+      "Meet `Fix all`. One click on the Feature map and I work through every fixable finding by myself, running your project's own checks after each fix and committing only what passes. It all happens on a fresh branch in its own folder, so your project and branch stay exactly as they are and you keep coding the whole time. Follow along from the `Fixes` badge, pause or stop whenever you like, and hop into the live run with `Open`.",
+      "Your subscription usage now lives in a tidy ring in the icon rail, always one glance away.",
+      "Switching sessions no longer wipes the activity bar. The timer, tokens and current step pick up right where they were when you come back.",
+      "Picking an element on a page now just tucks the preview away instead of closing it, so it is right there when you are done.",
+    ],
+  },
+  {
+    version: "0.130.1",
+    date: "2026-12-02",
+    items: [
+      "No more runaway wrap-ups. If a helper agent never finishes, I now stop after a couple of reminders and tell you exactly what is still pending, instead of repeating `no further changes` and quietly burning your tokens.",
+    ],
+  },
+  {
+    version: "0.130.0",
+    date: "2026-12-02",
+    items: [
+      "Meet the `Feature map`. Hit `Map` in the title bar and I draw your whole project as a live map of its features, each box telling you in plain words what needs fixing: files that grew too big, functions that got too tangled, code with no tests, copy-paste and more. Click a box and one button sends me the exact fix, then watch the box glow while I work and clear itself the moment it is solved.",
+      "Notifications now tell you how things really ended. Background sessions ping you when they finish or fail, a run that still `needs a check` says so, and if you stopped it yourself I stay quiet.",
+      "The title bar and side panels feel smoother. Your `Commit` key no longer blinks when you open a panel, panels fade away cleanly instead of sliding off, long session titles keep their distance from your keys, and the big welcome banner shrinks gracefully to fit.",
+    ],
+  },
+  {
+    version: "0.129.0",
+    date: "2026-12-01",
+    items: [
+      "Your session history is finally easy to dig through. The sidebar keeps each project tidy with `Show more` and `Show fewer` to page back in time, a new `All sessions` menu item opens the full list, and the project picker's new `Search sessions` box finds any chat you ever had by title. Rows now glide smoothly into place instead of jumping around.",
+      "Sessions that need you are impossible to miss now. A background session waiting on you raises a `Needs you` alert that sticks until you open it, and finished chats you have not read yet get a green tick.",
+      "Plan review is friendlier. It now covers just the chat panel so your sidebar stays in reach, and once you hit `Accept` your conversation keeps its title and carries straight on into the build.",
+    ],
+  },
+  {
+    version: "0.128.0",
+    date: "2026-12-01",
+    items: [
+      "Every pull request now gets its own card right in your chat. Whether I open it, a helper does, or you use the `Commit` key's open PR, you get the title and branch with `Ship it` and `Request changes` buttons. It keeps itself in sync with GitHub, folds into a tidy `Shipped` line once it merges, and if a merge does not land it says so and keeps its buttons.",
+      "GG Coder now taps you on the shoulder. While you are in another app, a desktop `notification` tells you when a session needs you, hits an error or finishes a long run, and a few at once share one ping. Not your thing? Flip it off in `Settings`.",
+      "Your live sessions now sit right in the tray menu. See what is `Running` and what `Needs you`, click one to jump straight to it, and on macOS the live count sits next to the icon.",
+      "Local models like `Qwen` that write their tool calls as text now actually run them. No more raw XML in your chat, just the work getting done.",
+      "The chat got a sharper, calmer look. Ken's suggested prompts, error notices and the show more links now share one clean style, with buttons that finally all match.",
+    ],
+  },
+  {
+    version: "0.127.0",
+    date: "2026-12-01",
+    items: [
+      "Ship in one click from the top of the window. The `Commit` key is now a smart button that reads your repo and offers exactly the next step for the branch you are on, `Commit & push to main`, `Commit & push to feature, open PR`, `Push` or `Pull`, then shows a confirm with an AI-written commit message you can edit. On your main branch, `Open a PR instead` moves the work to a fresh branch. Your hooks always run, nothing is ever force-pushed, and if git says no you see its exact words with an `Ask GG to fix` button.",
+      "Your `Pinned` list is finally yours to arrange. I made pinned chats, goals and projects draggable: pick one up, watch the others slide aside, and drop it right where you want it. Prefer the keyboard? `Alt+Up` and `Alt+Down` move it too, and the order sticks.",
+    ],
+  },
+  {
     version: "0.126.0",
     date: "2026-12-01",
     items: [

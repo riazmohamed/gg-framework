@@ -2,9 +2,9 @@ import {
   SlashCommandRegistry,
   createBuiltinCommands,
   type SlashCommand,
-} from "../core/slash-commands.js";
-import type { PromptCommand } from "../core/prompt-commands.js";
-import type { CustomCommand } from "../core/custom-commands.js";
+} from "@abukhaled/gg-engine/internal/core/slash-commands.js";
+import type { PromptCommand } from "@abukhaled/gg-engine/internal/core/prompt-commands.js";
+import type { CustomCommand } from "@abukhaled/gg-engine/internal/core/custom-commands.js";
 
 /**
  * Registry commands the terminal app does NOT take from the shared registry:

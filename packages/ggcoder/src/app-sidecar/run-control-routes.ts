@@ -7,15 +7,15 @@ import {
   localModelShortName,
   parseLocalModelId,
   requiredKeyLabel,
-} from "@abukhaled/gg-core";
-import { getModel, getAllModels } from "../core/model-registry.js";
-import {
+  getModel,
+  getAllModels,
   getNextThinkingLevel,
   getSupportedThinkingLevels,
   isThinkingLevelSupported,
-} from "../core/thinking-level.js";
-import { log } from "../core/logger.js";
-import { openCodeCatalogs } from "../core/opencode-catalog-store.js";
+  log,
+} from "@abukhaled/gg-core";
+import { openCodeCatalogs } from "@abukhaled/gg-engine/internal/core/opencode-catalog-store.js";
+import { setGoalStopped } from "@abukhaled/gg-engine/internal/core/goals-store.js";
 import { readBody, json } from "./http.js";
 import {
   ALL_PROVIDERS,
@@ -476,6 +476,7 @@ export function handleRunControlRoutes(
       // ownership invokes the full abort hook exactly once through lifecycle.
       ctx.taskRunAll = false;
       ctx.autopilotCancelled = true;
+      ctx.stopFixAll();
       if (!ctx.runLifecycle.running) {
         ctx.kenAutoAbort.abort();
         ctx.kenAutoAbort = new AbortController();
@@ -509,6 +510,21 @@ export function handleRunControlRoutes(
         drained,
       });
       if (result.status === "cancelled") void ctx.trophies.count("cancels", ctx.sessionId);
+      // A goal the user stopped stays stopped: reopening it mustn't rerun
+      // the turn they cancelled as if the app had crashed mid-work.
+      const goal = ctx.goal;
+      if (result.status === "cancelled" && goal) {
+        void setGoalStopped(goal.dir, true, new Date())
+          .then((updated) => {
+            if (updated && ctx.goal?.dir === goal.dir)
+              ctx.goal = { dir: goal.dir, record: updated };
+          })
+          .catch((err: unknown) =>
+            log("WARN", "app-sidecar", "marking the goal stopped failed", {
+              message: err instanceof Error ? err.message : String(err),
+            }),
+          );
+      }
     })().catch((error) => {
       ctx.broadcast("cancel_failed", { error: "cancel_failed", runState: ctx.runLifecycle.state });
       json(res, 500, {
@@ -534,7 +550,10 @@ export function handleRunControlRoutes(
         ctx.deactivateApprovedPlan();
         ctx.injectedAutopilotPrompts = [];
         ctx.clearPendingPlan();
-        ctx.broadcast("session_reset", {});
+        // The new file comes along, so the sidebar matches this window to it at once.
+        ctx.broadcast("session_reset", {
+          sessionPath: ctx.session.getState().sessionPath || undefined,
+        });
         // The new conversation's file, so a daemon restart reopens it.
         json(res, 200, { ok: true, sessionPath: ctx.session.getState().sessionPath ?? null });
         void ctx.trophies.count("newSessions", ctx.sessionId);
@@ -590,7 +609,14 @@ export function handleRunControlRoutes(
         await ctx.session.newSession(true);
         ctx.injectedAutopilotPrompts = [];
         const planTotal = await ctx.activateApprovedPlan(planPath);
-        ctx.broadcast("session_reset", { planTotal });
+        // The build continues the planning conversation, so it keeps its title.
+        // Its new file comes along too: without it the sidebar listed the
+        // conversation twice until the run's end brought the file.
+        ctx.broadcast("session_reset", {
+          planTotal,
+          sessionTitle: ctx.session.getSessionPreview() || undefined,
+          sessionPath: ctx.session.getState().sessionPath || undefined,
+        });
         ctx.broadcast("plan_progress", ctx.planProgressPayload());
         json(res, 200, { ok: true, planTotal });
         void ctx.trophies.count("plansApproved", ctx.sessionId);

@@ -3,8 +3,12 @@ import fs from "node:fs";
 import type http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { type AskQuestion, type AskUserResult, parseAskAnswerBody } from "../core/ask-user.js";
-import { log } from "../core/logger.js";
+import {
+  type AskQuestion,
+  type AskUserResult,
+  parseAskAnswerBody,
+} from "@abukhaled/gg-engine/internal/core/ask-user.js";
+import { log } from "@abukhaled/gg-core";
 import { readCappedBody } from "../utils/http-body.js";
 
 /**

@@ -4,7 +4,7 @@ import { render } from "ink";
 import { Writable } from "node:stream";
 import { AskUserPanel } from "./AskUserPanel.js";
 import { ThemeContext, loadTheme } from "../theme/theme.js";
-import type { AskUserPrompt } from "../../core/ask-user.js";
+import type { AskUserPrompt } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 
 const inputHandlers: Array<(input: string, key: Record<string, boolean>) => void> = [];
 

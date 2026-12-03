@@ -1,7 +1,12 @@
 import chalk from "chalk";
-import { ensureAppDirs } from "../config.js";
-import { initLogger, log, closeLogger } from "../core/logger.js";
-import { installSteroids, probeSteroids, type SteroidsStatus } from "../core/steroids.js";
+import { ensureAppDirs } from "@abukhaled/gg-engine/internal/config.js";
+import { log, closeLogger } from "@abukhaled/gg-core";
+import { initLogger } from "@abukhaled/gg-engine/internal/core/logger.js";
+import {
+  installSteroids,
+  probeSteroids,
+  type SteroidsStatus,
+} from "@abukhaled/gg-engine/internal/core/steroids.js";
 import { mcpColors as C } from "../ui/mcp.js";
 import { CLI_VERSION } from "./shared.js";
 

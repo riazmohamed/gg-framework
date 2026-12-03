@@ -6,7 +6,7 @@ import {
   resolveModelTarget,
 } from "./tui-slash-commands.js";
 import { handleUiSlashCommand } from "./submit-slash-commands.js";
-import type { CustomCommand } from "../core/custom-commands.js";
+import type { CustomCommand } from "@abukhaled/gg-engine/internal/core/custom-commands.js";
 
 describe("TUI slash registry", () => {
   const registry = createTuiSlashRegistry();

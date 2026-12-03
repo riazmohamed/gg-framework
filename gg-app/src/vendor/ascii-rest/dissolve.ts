@@ -131,6 +131,7 @@ const LATER = 1; // the new word's lag
 const R = 0.5; // stroke radius
 const RD = 0.6; // a little more on slanted strokes so they hold their weight
 const GAP = 4; // columns from one letter's last stroke to the next one's first
+const EDGE = 0.4; // GG Coder: the least coverage that inks a resting cell
 
 const hash = (a: number, b: number): number => {
   let h = Math.imul(a, 374761393) + Math.imul(b, 668265263);
@@ -159,6 +160,50 @@ export function dissolveTiming(words: readonly string[]): {
   return { hold: HOLD, trans, stagger };
 }
 
+/**
+ * GG Coder: where a change from `from` to `to` starts and settles on the
+ * dissolve's clock (u = t + 1; the change begins at u = hold). From blank, the
+ * new word only starts landing about a second in, so that lead-in is skipped.
+ * `rest` are the other words sharing the piece, which can stretch the change.
+ */
+export function bannerTimeline(
+  from: string,
+  to: string,
+  rest: readonly string[] = [],
+): { start: number; end: number } {
+  const { hold, trans } = dissolveTiming([from, to, ...rest]);
+  const start = hold - 1 + (from.trim() ? 0 : 0.7);
+  return { start, end: hold - 1 + trans + 0.1 };
+}
+
+/** GG Coder: a one-shot condense of `words[0]` from blank, played from `start` to `end`. */
+export interface DissolveIntro {
+  readonly frame: Frame;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * GG Coder: the intro for `dissolve(options)`. Its last frame is the loop's
+ * frame at t = 0 (the first word at rest): the blank lead word is narrower
+ * than any other, so both size the lettering from the same longest word.
+ */
+export function dissolveIntro({
+  words,
+  cols = meta.cols,
+  rows = meta.rows,
+  align = "center",
+}: {
+  words: readonly string[];
+  cols?: number;
+  rows?: number;
+  align?: "center" | "start";
+}): DissolveIntro {
+  const [first = "hello", ...rest] = words.filter(Boolean);
+  const frame = dissolve({ words: [" ", first, ...rest], cols, rows, align });
+  return { frame, ...bannerTimeline(" ", first, rest) };
+}
+
 const ease = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 // Distance from (x, y) to the segment a-b, less the stroke's radius.
@@ -174,7 +219,14 @@ export function dissolve({
   words = ["hello", "hola", "ciao", "salut"],
   cols = meta.cols,
   rows = meta.rows,
-}: { words?: readonly string[]; cols?: number; rows?: number } = {}): Frame {
+  align = "center",
+}: {
+  words?: readonly string[];
+  cols?: number;
+  rows?: number;
+  /** GG Coder: "start" sets each word on the left edge instead of centring it. */
+  align?: "center" | "start";
+} = {}): Frame {
   const given = words.filter(Boolean);
   const list = (given.length ? given : ["hello"]).map((w) => [...w.toUpperCase()]);
   const glyph = (ch: string): Glyph => STROKES[ch] ?? (ch === " " ? [] : (STROKES["?"] ?? []));
@@ -199,7 +251,8 @@ export function dissolve({
     const cover = new Float32Array(cols * rows);
     const slot = new Int8Array(cols);
     const y0 = rows / 2 - 3 * unit;
-    let pen = Math.round((cols - wide(w, unit)) / 2 + 2 * unit * R);
+    const lead = align === "start" ? 0 : (cols - wide(w, unit)) / 2;
+    let pen = Math.round(lead + 2 * unit * R);
     const centres: number[] = [];
     for (const ch of w) {
       const g = glyph(ch);
@@ -225,7 +278,10 @@ export function dissolve({
               if (d <= 0) hit++;
             }
           }
-          cover[r * cols + c] = Math.max(cover[r * cols + c] ?? 0, hit / 9);
+          // GG Coder: a cell the stroke barely grazes would rest as a stray . or ·
+          // around the letter; only cells it fills at least ░ are part of it.
+          const ink = hit / 9 >= EDGE ? hit / 9 : 0;
+          cover[r * cols + c] = Math.max(cover[r * cols + c] ?? 0, ink);
         }
       }
       pen += width + gap;

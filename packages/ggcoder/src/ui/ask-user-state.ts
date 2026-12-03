@@ -1,4 +1,4 @@
-import type { AskOption, AskQuestion } from "../core/ask-user.js";
+import type { AskOption, AskQuestion } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 
 /**
  * Keyboard state for the terminal `ask_user` picker. Pure so every key path is

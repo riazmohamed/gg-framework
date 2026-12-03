@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import os from "node:os";
 import type { ShellRunEnd } from "../app-sidecar/shell-runs.js";
-import { USER_SHELL_CONTEXT_PREFIX } from "../core/user-shell-context.js";
+import { USER_SHELL_CONTEXT_PREFIX } from "@abukhaled/gg-engine/internal/core/user-shell-context.js";
 import { createTuiShell, formatShellResult, parseBangCommand } from "./tui-shell.js";
 
 const posix = process.platform !== "win32";

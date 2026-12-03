@@ -820,6 +820,198 @@ pub(crate) async fn agent_git_switch_branch(
     sidecar_json(res).await
 }
 
+/// Proxy: what the Git panel's ship button would do now (commit, push, PR, pull).
+#[tauri::command]
+pub(crate) async fn agent_git_ship_state(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .get(format!("{}/git/ship", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: a PR card's live title and state (`GET /pr-status`). The sidecar
+/// only hands GitHub PR links to `gh`.
+#[tauri::command]
+pub(crate) async fn agent_pr_status(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    url: String,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .get(format!("{}/pr-status", sidecar_base(port)))
+        .query(&[("url", url.as_str())])
+        .header("x-gg-session", &gg_sid)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: an AI commit message for the working tree's changes (a plain
+/// fallback when the model can't write one).
+#[tauri::command]
+pub(crate) async fn agent_git_ship_message(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}/git/ship/message", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: run the ship action the user confirmed. Git's own output comes back
+/// in the body (`ok: false`) so the modal can show it.
+#[tauri::command]
+pub(crate) async fn agent_git_ship(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    kind: String,
+    message: String,
+    new_branch: bool,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}/git/ship", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .json(&serde_json::json!({ "kind": kind, "message": message, "newBranch": new_branch }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: the window's Feature map (`GET /feature-map`): the project's features, each with
+/// what's wrong and the requests that fix it.
+#[tauri::command]
+pub(crate) async fn agent_feature_map(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .get(format!("{}/feature-map", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: note that one of the Feature map's actions was sent to the agent.
+#[tauri::command]
+pub(crate) async fn agent_feature_map_act(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    feature_id: String,
+    action_id: String,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}/feature-map/act", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        .json(&serde_json::json!({ "featureId": feature_id, "actionId": action_id }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// The sidecar route for a Fix all control (`pause`, `resume`, `stop`); None for anything else.
+pub(crate) fn fix_all_control_path(action: &str) -> Option<&'static str> {
+    match action {
+        "pause" => Some("/feature-map/fix-all/pause"),
+        "resume" => Some("/feature-map/fix-all/resume"),
+        "stop" => Some("/feature-map/fix-all/stop"),
+        _ => None,
+    }
+}
+
+/// The body a Fix all control sends: only resume carries `confirmRestructure`.
+pub(crate) fn fix_all_control_body(
+    action: &str,
+    confirm_restructure: Option<bool>,
+) -> serde_json::Value {
+    match (action, confirm_restructure) {
+        ("resume", Some(confirm)) => serde_json::json!({ "confirmRestructure": confirm }),
+        _ => serde_json::json!({}),
+    }
+}
+
+async fn sidecar_post_fix_all(
+    webview: &WebviewWindow,
+    client: &reqwest::Client,
+    path: &str,
+    body: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}{}", sidecar_base(port), path))
+        .header("x-gg-session", &gg_sid)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
+/// Proxy: the Feature map's Fix all run (`GET /feature-map/fix-all`), or what one would do.
+#[tauri::command]
+pub(crate) async fn agent_fix_all_state(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    sidecar_get_json(&webview, &client, "/feature-map/fix-all").await
+}
+
+/// Proxy: start Fix all. A refused start comes back as Err with the reason.
+#[tauri::command]
+pub(crate) async fn agent_fix_all_start(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    sidecar_post_fix_all(
+        &webview,
+        &client,
+        "/feature-map/fix-all/start",
+        serde_json::json!({}),
+    )
+    .await
+}
+
+/// Proxy: pause, resume (optionally past the restructure pause) or stop the Fix all run.
+#[tauri::command]
+pub(crate) async fn agent_fix_all_control(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+    action: String,
+    confirm_restructure: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let path = fix_all_control_path(&action).ok_or("unknown Fix all action")?;
+    let body = fix_all_control_body(&action, confirm_restructure);
+    sidecar_post_fix_all(&webview, &client, path, body).await
+}
+
 /// Proxy: the project health checklist (`.gg-checklist.json` joined with the
 /// built-in items and their current status). A corrupt record surfaces as Err.
 #[tauri::command]
@@ -1348,6 +1540,33 @@ pub(crate) async fn agent_set_thinking(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fix_all_controls_map_to_their_routes_only() {
+        assert_eq!(
+            fix_all_control_path("pause"),
+            Some("/feature-map/fix-all/pause")
+        );
+        assert_eq!(
+            fix_all_control_path("resume"),
+            Some("/feature-map/fix-all/resume")
+        );
+        assert_eq!(
+            fix_all_control_path("stop"),
+            Some("/feature-map/fix-all/stop")
+        );
+        assert_eq!(fix_all_control_path("start"), None);
+        assert_eq!(fix_all_control_path("../cancel"), None);
+        assert_eq!(
+            fix_all_control_body("resume", Some(true)),
+            serde_json::json!({ "confirmRestructure": true })
+        );
+        assert_eq!(
+            fix_all_control_body("pause", Some(true)),
+            serde_json::json!({})
+        );
+        assert_eq!(fix_all_control_body("resume", None), serde_json::json!({}));
+    }
 
     #[test]
     fn prompt_result_rejects_refused_prompts() {

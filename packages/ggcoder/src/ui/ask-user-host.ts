@@ -4,7 +4,7 @@ import {
   formatLateAnswer,
   type AskUserBridge,
   type AskUserPrompt,
-} from "../core/ask-user.js";
+} from "@abukhaled/gg-engine/internal/core/ask-user.js";
 
 export interface OpenAskQuestion {
   prompt: AskUserPrompt;

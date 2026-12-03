@@ -1,7 +1,11 @@
 import chalk from "chalk";
-import { ensureAppDirs } from "../config.js";
-import { initLogger, log, closeLogger } from "../core/logger.js";
-import { localStatePayload, scanLocalModels } from "../core/local-scan.js";
+import { ensureAppDirs } from "@abukhaled/gg-engine/internal/config.js";
+import { log, closeLogger } from "@abukhaled/gg-core";
+import { initLogger } from "@abukhaled/gg-engine/internal/core/logger.js";
+import {
+  localStatePayload,
+  scanLocalModels,
+} from "@abukhaled/gg-engine/internal/core/local-scan.js";
 import { formatCount, isValidHfRepoId, type HfSearchRow, type PullPhase } from "../hf-pull.js";
 import { createHfPullManager } from "../app-sidecar/hf-pull-manager.js";
 import { mcpColors as C } from "../ui/mcp.js";

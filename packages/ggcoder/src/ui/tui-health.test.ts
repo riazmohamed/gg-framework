@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ProjectHealthScan } from "../core/project-health-scan.js";
-import type { ChecklistSnapshot, ChecklistSnapshotRow } from "../core/checklist-snapshot.js";
-import { checklistRunPrompt } from "../core/checklist-prompt.js";
-import { CHECKLIST_ITEMS } from "../core/checklist-items.js";
+import type { ProjectHealthScan } from "@abukhaled/gg-engine/internal/core/project-health-scan.js";
+import type {
+  ChecklistSnapshot,
+  ChecklistSnapshotRow,
+} from "@abukhaled/gg-engine/internal/core/checklist-snapshot.js";
+import { checklistRunPrompt } from "@abukhaled/gg-engine/internal/core/checklist-prompt.js";
+import { CHECKLIST_ITEMS } from "@abukhaled/gg-engine/internal/core/checklist-items.js";
 import { createChecklistCommand, createHealthCommand } from "./tui-health.js";
 
 const clean: ProjectHealthScan = {

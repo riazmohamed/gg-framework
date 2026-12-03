@@ -1,7 +1,10 @@
-import { loadSavedSettings, projectScopeAllowed } from "../config.js";
-import type { AgentSession, McpServerChange } from "../core/agent-session.js";
-import { log } from "../core/logger.js";
-import { loadServers, type MCPServerConfig } from "../core/mcp/index.js";
+import { loadSavedSettings, projectScopeAllowed } from "@abukhaled/gg-engine/internal/config.js";
+import type {
+  AgentSession,
+  McpServerChange,
+} from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { log } from "@abukhaled/gg-core";
+import { loadServers, type MCPServerConfig } from "@abukhaled/gg-engine/internal/core/mcp/index.js";
 
 /**
  * One server's config as a session in `cwd` would load it at startup:

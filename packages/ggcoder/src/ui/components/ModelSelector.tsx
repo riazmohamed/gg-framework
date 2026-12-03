@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { Box, Text } from "ink";
 import type { Provider } from "@abukhaled/gg-ai";
-import { getAllModels, getModel } from "../../core/model-registry.js";
+import { getModel } from "@abukhaled/gg-core";
 import { useTheme } from "../theme/theme.js";
 import { SlashStyledSelectList } from "./SlashStyledSelectList.js";
+import { getAllModels } from "@abukhaled/gg-core";
 
 interface ModelSelectorProps {
   onSelect: (modelId: string) => void;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SlashCommandContext } from "../core/slash-commands.js";
+import type { SlashCommandContext } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
 import type { GitOverview } from "../utils/git-overview.js";
 import { createGitCommand, formatGitOverview } from "./tui-git.js";
 

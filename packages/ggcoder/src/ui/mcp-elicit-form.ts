@@ -1,4 +1,4 @@
-import type { AskOption, AskQuestion } from "../core/ask-user.js";
+import type { AskOption, AskQuestion } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 
 /**
  * MCP elicitation forms in the terminal: the server's `requestedSchema` (a flat

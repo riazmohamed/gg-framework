@@ -1,10 +1,10 @@
-import type { AskQuestion, AskUserPrompt } from "../core/ask-user.js";
+import type { AskQuestion, AskUserPrompt } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 import {
   createElicitationBridge,
   type ElicitationBridge,
   type ElicitationPrompt,
-} from "../core/mcp/elicitation-bridge.js";
-import { log } from "../core/logger.js";
+} from "@abukhaled/gg-engine/internal/core/mcp/elicitation-bridge.js";
+import { log } from "@abukhaled/gg-core";
 import { answersToElicitContent, elicitationToQuestions } from "./mcp-elicit-form.js";
 
 export interface OpenElicitation {

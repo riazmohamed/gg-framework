@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { routePromptCommandInput } from "./prompt-routing.js";
-import { expandPromptCommand } from "../core/prompt-command-expansion.js";
+import { expandPromptCommand } from "@abukhaled/gg-engine/internal/core/prompt-command-expansion.js";
 
 describe("routePromptCommandInput", () => {
   it("substitutes Claude-style $ARGUMENTS placeholders", () => {

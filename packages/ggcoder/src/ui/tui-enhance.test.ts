@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AuthStorage } from "../core/auth-storage.js";
+import type { AuthStorage } from "@abukhaled/gg-core";
 import { createEnhanceCommand, describeEnhancement } from "./tui-enhance.js";
 
 const auth = {

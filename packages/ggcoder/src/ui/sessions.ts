@@ -1,7 +1,13 @@
 import chalk from "chalk";
-import { SessionManager, type SessionInfo } from "../core/session-manager.js";
-import { listForeignSessions, type ProjectSource } from "../core/project-discovery.js";
+import {
+  SessionManager,
+  type SessionInfo,
+} from "@abukhaled/gg-engine/internal/core/session-manager.js";
 import { renderLogoBlock } from "../cli/shared.js";
+import {
+  listForeignSessions,
+  type ProjectSource,
+} from "@abukhaled/gg-engine/internal/core/project-discovery.js";
 
 const PRIMARY = "#a78bfa";
 const TEXT = "#e2e8f0";

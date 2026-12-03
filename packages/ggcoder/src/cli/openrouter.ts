@@ -1,7 +1,8 @@
 import chalk from "chalk";
-import { ensureAppDirs } from "../config.js";
-import { AuthStorage } from "../core/auth-storage.js";
-import { initLogger, log, closeLogger } from "../core/logger.js";
+import { ensureAppDirs } from "@abukhaled/gg-engine/internal/config.js";
+import { AuthStorage } from "@abukhaled/gg-core";
+import { log, closeLogger } from "@abukhaled/gg-core";
+import { initLogger } from "@abukhaled/gg-engine/internal/core/logger.js";
 import {
   CatalogSyncError,
   openRouterCatalogStatus,
@@ -10,7 +11,7 @@ import {
   syncOpenRouterCatalog,
   type OpenRouterCatalogStatus,
   type OpenRouterSyncResult,
-} from "../core/openrouter-catalog-store.js";
+} from "@abukhaled/gg-engine/internal/core/openrouter-catalog-store.js";
 import { mcpColors as C } from "../ui/mcp.js";
 import { CLI_VERSION } from "./shared.js";
 

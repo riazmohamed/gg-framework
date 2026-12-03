@@ -1,9 +1,8 @@
 import chalk from "chalk";
-import { log } from "@abukhaled/gg-core";
+import { log, getModel } from "@abukhaled/gg-core";
 import stringWidth from "string-width";
 import wrapAnsi from "wrap-ansi";
 import type { Provider } from "@abukhaled/gg-ai";
-import { getModel } from "../core/model-registry.js";
 import type { CompletedItem } from "./App.js";
 import { HOOK_TONE_COLOR, isPanelReplacedToolItem, type HookTone } from "./app-items.js";
 import type { PasteInfo } from "./components/InputArea.js";
@@ -60,7 +59,10 @@ import {
   presentThemeTransition,
 } from "./transcript/presentation.js";
 import { toolTonePalette } from "./transcript/tool-presentation.js";
-import { editTargetLabel, editTargetPaths } from "../tools/edit-targets.js";
+import {
+  editTargetLabel,
+  editTargetPaths,
+} from "@abukhaled/gg-engine/internal/tools/edit-targets.js";
 
 // OG Coder renders no ASCII logo — text-only branding (3 blank rows reserve
 // vertical space for the side-by-side info column).

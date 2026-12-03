@@ -1,5 +1,5 @@
-import type { GitHubOpenCounts } from "../utils/github.js";
-import type { GitHubCI } from "../utils/github-ci.js";
+import type { GitHubOpenCounts } from "@abukhaled/gg-engine/internal/utils/github.js";
+import type { GitHubCI } from "@abukhaled/gg-engine/internal/utils/github-ci.js";
 
 /** How long a green CI result stays visible after it lands (as in the desktop app). */
 export const CI_SUCCESS_VISIBLE_MS = 10_000;

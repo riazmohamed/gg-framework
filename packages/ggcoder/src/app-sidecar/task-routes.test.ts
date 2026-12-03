@@ -1,9 +1,9 @@
 import { Readable } from "node:stream";
 import type http from "node:http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RunClaim } from "../core/run-claim.js";
-import { RunLifecycle } from "../core/run-lifecycle.js";
-import type { TaskRecord } from "../core/tasks-store.js";
+import { RunClaim } from "@abukhaled/gg-engine/internal/core/run-claim.js";
+import { RunLifecycle } from "@abukhaled/gg-engine/internal/core/run-lifecycle.js";
+import type { TaskRecord } from "@abukhaled/gg-engine/internal/core/tasks-store.js";
 import { createAutopilotRunner, type AutopilotRunnerContext } from "./autopilot-runner.js";
 import { handlePromptRoutes } from "./prompt-routes.js";
 import { handleTaskRoutes } from "./task-routes.js";
@@ -11,7 +11,7 @@ import type { SessionRouteContext } from "./route-context.js";
 
 // The real store writes under the user's home directory.
 const store = vi.hoisted(() => ({ tasks: [] as TaskRecord[] }));
-vi.mock("../core/tasks-store.js", () => ({
+vi.mock("@abukhaled/gg-engine/internal/core/tasks-store.js", () => ({
   loadTasksSync: () => store.tasks,
   saveTasksSync: (_cwd: string, tasks: readonly TaskRecord[]) => {
     store.tasks = [...tasks];
@@ -53,7 +53,8 @@ function post(handler: Handler, ctx: object, url: string, body: unknown): Promis
   };
   const req = Readable.from([Buffer.from(JSON.stringify(body))]);
   const handled = handler(
-    ctx as SessionRouteContext,
+    // No Fix all run holds these windows' chat unless a test says so.
+    { fixAllHolds: async () => null, ...ctx } as SessionRouteContext,
     req as unknown as http.IncomingMessage,
     res as unknown as http.ServerResponse,
     url,
@@ -74,6 +75,8 @@ function harness(tasks: TaskRecord[]) {
   const stats = { concurrent: 0, maxConcurrent: 0 };
   const session = {
     newSession: vi.fn(async () => {}),
+    // The task's reset names the new file (session_reset carries it to the app).
+    getState: () => ({ sessionPath: "/sessions/task.jsonl" }),
     persistAppMarker: vi.fn(async () => {}),
     prompt: vi.fn(async (text: string) => {
       prompts.push(text);

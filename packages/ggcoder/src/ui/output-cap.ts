@@ -1,6 +1,6 @@
 import type { Provider } from "@abukhaled/gg-ai";
-import { outputCapForRequest } from "../core/agent-session.js";
-import { getModel } from "../core/model-registry.js";
+import { outputCapForRequest } from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { getModel } from "@abukhaled/gg-core";
 
 /**
  * Output-token cap for a TUI request, matching what `AgentSession` sends for

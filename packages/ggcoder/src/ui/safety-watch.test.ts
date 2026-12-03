@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { InstalledThreat, LockfileStamp } from "../core/installed-threats.js";
+import type {
+  InstalledThreat,
+  LockfileStamp,
+} from "@abukhaled/gg-engine/internal/core/installed-threats.js";
 import { createTuiSafetyWatch, safetyBlockLine, type TuiSafetyWatch } from "./safety-watch.js";
 
 const CWD = "/work/project";

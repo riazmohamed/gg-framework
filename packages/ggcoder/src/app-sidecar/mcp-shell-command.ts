@@ -1,6 +1,6 @@
 import { environmentSecrets, redactText } from "@abukhaled/gg-ai";
-import type { McpServerChange } from "../core/agent-session.js";
-import { log } from "../core/logger.js";
+import type { McpServerChange } from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { log } from "@abukhaled/gg-core";
 import {
   addServer,
   getServer,
@@ -11,8 +11,8 @@ import {
   McpOAuthStore,
   type MCPScope,
   type MCPServerConfig,
-} from "../core/mcp/index.js";
-import { splitMcpCommandLine } from "../core/mcp/parse-add-command.js";
+} from "@abukhaled/gg-engine/internal/core/mcp/index.js";
+import { splitMcpCommandLine } from "@abukhaled/gg-engine/internal/core/mcp/parse-add-command.js";
 import { buildMcpRows, mcpRowSummary, probeMcp, type McpWireRow } from "./mcp-rows.js";
 import {
   STDERR_END,

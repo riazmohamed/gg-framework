@@ -1,5 +1,5 @@
 import React from "react";
-import type { SessionInfo } from "../../core/session-manager.js";
+import type { SessionInfo } from "@abukhaled/gg-engine/internal/core/session-manager.js";
 import { Overlay } from "./Overlay.js";
 import { SelectList } from "./SelectList.js";
 

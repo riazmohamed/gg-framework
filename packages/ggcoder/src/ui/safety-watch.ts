@@ -1,18 +1,21 @@
 import type { Message } from "@abukhaled/gg-ai";
 import path from "node:path";
-import { parseSafetyBlock } from "../core/action-threats.js";
-import { isScannableProjectDir, securityRowTarget } from "../core/agent-session.js";
-import { recordBlockedPackages } from "../core/blocked-packages-file.js";
+import { parseSafetyBlock } from "@abukhaled/gg-engine/internal/core/action-threats.js";
+import {
+  isScannableProjectDir,
+  securityRowTarget,
+} from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { recordBlockedPackages } from "@abukhaled/gg-engine/internal/core/blocked-packages-file.js";
 import {
   sameStamp,
   scanProjectLockfiles,
   stampProjectLockfiles,
   type InstalledThreat,
   type LockfileStamp,
-} from "../core/installed-threats.js";
-import { log } from "../core/logger.js";
-import type { BlockedPackage } from "../core/shell-threats.js";
-import { onThreatFeedUpdated } from "../core/threat-feed.js";
+} from "@abukhaled/gg-engine/internal/core/installed-threats.js";
+import { log } from "@abukhaled/gg-core";
+import type { BlockedPackage } from "@abukhaled/gg-engine/internal/core/shell-threats.js";
+import { onThreatFeedUpdated } from "@abukhaled/gg-engine/internal/core/threat-feed.js";
 
 /**
  * The terminal's half of gg-safe's session-side bookkeeping. The desktop gets

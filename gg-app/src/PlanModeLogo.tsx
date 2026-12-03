@@ -8,7 +8,7 @@ import { createHeat, isWarm, paintHeat } from "./ascii-heat";
 import type { PlanDecision } from "./PlanDecisionNotice";
 import { PLAN_OUTCOME_WORD } from "./plan-outcome";
 import { studioMotionAllowed } from "./studio-ticker";
-import { dissolve, dissolveTiming } from "./vendor/ascii-rest/dissolve";
+import { bannerTimeline, dissolve } from "./vendor/ascii-rest/dissolve";
 import { readMotionLevel } from "./window-motion";
 
 const COLS = 96;
@@ -18,20 +18,9 @@ const CW = 3;
 /** A little quicker than Home's hero: it's news, not a resting title. */
 const SPEED = 1.15;
 
-/**
- * Pure: where a change from `from` to `to` starts and settles on the
- * dissolve's clock (u = t + 1; the change begins at u = hold). From blank, the
- * new word only starts landing about a second in, so that lead-in is skipped.
- */
-export function bannerTimeline(from: string, to: string): { start: number; end: number } {
-  const { hold, trans } = dissolveTiming([from, to]);
-  const start = hold - 1 + (from.trim() ? 0 : 0.7);
-  return { start, end: hold - 1 + trans + 0.1 };
-}
-
 /** One word, settled. */
 function settled(word: string): string {
-  return dissolve({ words: [word], cols: COLS, rows: ROWS })(-0.5);
+  return dissolve({ words: [word], cols: COLS, rows: ROWS, align: "start" })(-0.5);
 }
 
 export function PlanModeLogo({
@@ -61,7 +50,7 @@ export function PlanModeLogo({
       el.textContent = settled(word);
       return;
     }
-    const frame = dissolve({ words: [from, word], cols: COLS, rows: ROWS });
+    const frame = dissolve({ words: [from, word], cols: COLS, rows: ROWS, align: "start" });
     const { start, end } = bannerTimeline(from, word);
     const warmth = createHeat();
     const origin = performance.now();

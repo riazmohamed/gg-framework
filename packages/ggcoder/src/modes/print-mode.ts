@@ -1,8 +1,12 @@
-import { AgentSession, type AgentSessionOptions } from "../core/agent-session.js";
+import {
+  AgentSession,
+  type AgentSessionOptions,
+} from "@abukhaled/gg-engine/internal/core/agent-session.js";
 import { isAbortError } from "@abukhaled/gg-agent";
 import { formatUserError } from "../utils/error-handler.js";
-import { initLogger, log, attachToEventBus, closeLogger } from "../core/logger.js";
-import { getAppPaths } from "../config.js";
+import { initLogger, attachToEventBus } from "@abukhaled/gg-engine/internal/core/logger.js";
+import { log, closeLogger } from "@abukhaled/gg-core";
+import { getAppPaths } from "@abukhaled/gg-engine/internal/config.js";
 import type { Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 
 export interface PrintModeOptions {

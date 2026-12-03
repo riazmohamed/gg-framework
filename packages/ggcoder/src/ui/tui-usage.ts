@@ -1,6 +1,6 @@
 import type { SubscriptionUsageProvider } from "@abukhaled/gg-core";
 import type { UsageResult } from "../app-sidecar/usage.js";
-import type { SlashCommand } from "../core/slash-commands.js";
+import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
 
 export const USAGE_PROVIDERS: readonly SubscriptionUsageProvider[] = ["anthropic", "moonshot"];
 

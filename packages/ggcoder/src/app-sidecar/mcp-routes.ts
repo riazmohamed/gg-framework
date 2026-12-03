@@ -1,5 +1,5 @@
 import type http from "node:http";
-import { log } from "../core/logger.js";
+import { log } from "@abukhaled/gg-core";
 import {
   addServer,
   removeServer,
@@ -8,7 +8,7 @@ import {
   MCPClientManager,
   McpOAuthStore,
   type MCPScope,
-} from "../core/mcp/index.js";
+} from "@abukhaled/gg-engine/internal/core/mcp/index.js";
 import { readBody, json } from "./http.js";
 import { buildMcpRows, probeMcp } from "./mcp-rows.js";
 import type { SessionRouteContext } from "./route-context.js";

@@ -1,10 +1,16 @@
 import type { Message, Provider, ThinkingLevel } from "@abukhaled/gg-ai";
-import type { AuthStorage } from "../core/auth-storage.js";
-import { claudeCodeComplete, resolveClaudeCodeProcess } from "../core/claude-code/complete.js";
-import { detectProjectStack } from "../core/language-detector.js";
-import { getAuthStorageKeys } from "../core/model-registry.js";
-import type { SlashCommand } from "../core/slash-commands.js";
-import { enhancePrompt, type EnhanceResult } from "../utils/prompt-enhancer.js";
+import type { AuthStorage } from "@abukhaled/gg-core";
+import {
+  claudeCodeComplete,
+  resolveClaudeCodeProcess,
+} from "@abukhaled/gg-engine/internal/core/claude-code/complete.js";
+import { detectProjectStack } from "@abukhaled/gg-engine/internal/core/language-detector.js";
+import { getAuthStorageKeys } from "@abukhaled/gg-core";
+import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
+import {
+  enhancePrompt,
+  type EnhanceResult,
+} from "@abukhaled/gg-engine/internal/utils/prompt-enhancer.js";
 
 export interface EnhanceRoute {
   provider: Provider;

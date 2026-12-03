@@ -3,7 +3,7 @@ import { render, Text } from "ink";
 import { describe, expect, it, vi } from "vitest";
 import type { Message } from "@abukhaled/gg-ai";
 import type * as GgAgentModule from "@abukhaled/gg-agent";
-import type { ClaudeCodeLoopOptions } from "../../core/claude-code/loop.js";
+import type { ClaudeCodeLoopOptions } from "@abukhaled/gg-engine/internal/core/claude-code/loop.js";
 import { ScreenRecorder, makeRecordingStdout } from "../testing/screen-recorder.js";
 import { useAgentLoop, type UseAgentLoopReturn } from "./useAgentLoop.js";
 
@@ -13,7 +13,9 @@ vi.mock("@abukhaled/gg-agent", async () => {
   const actual = await vi.importActual<typeof GgAgentModule>("@abukhaled/gg-agent");
   return { ...actual, agentLoop: agentLoopMock };
 });
-vi.mock("../../core/claude-code/loop.js", () => ({ claudeCodeLoop: claudeCodeLoopMock }));
+vi.mock("@abukhaled/gg-engine/internal/core/claude-code/loop.js", () => ({
+  claudeCodeLoop: claudeCodeLoopMock,
+}));
 
 const usage = { inputTokens: 10, outputTokens: 5 };
 const timing = { startedAt: 0, completedAt: 1, providerDurationMs: 1 };

@@ -907,6 +907,24 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.toast-action {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--ink-rgb) / 0.3);
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: text-decoration-color var(--t-fast);
+}
+.toast-action:hover {
+  text-decoration-color: currentColor;
+}
 .toast-close {
   flex: 0 0 auto;
   background: transparent;
@@ -2429,6 +2447,40 @@ select {
 .goal-modal .modal-head {
   flex: 0 0 auto;
 }
+/* The New goal page: the New goal form, as a modal-like panel centred on the page. */
+.goal-setup {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-12) var(--space-8);
+}
+.goal-setup-panel {
+  /* Auto margins centre it, and still let a tall form scroll from its top. */
+  margin: auto;
+  width: min(520px, 100%);
+  /* The banner sizes itself to this width (asciiFluidStyle). */
+  container-type: inline-size;
+  color: var(--text);
+}
+.goal-setup-title {
+  /* The banner keeps a blank row above and below for falling grains. */
+  margin: 0 0 var(--space-6);
+  color: var(--bright);
+  font-size: inherit;
+  font-weight: inherit;
+}
+.goal-setup-title .ascii {
+  /* Neighbouring █ glyphs can leave hairline seams at fractional advances. */
+  text-shadow: 0.4px 0 currentColor;
+}
+@media (max-width: 640px) {
+  .goal-setup {
+    padding: var(--space-8) var(--space-6);
+  }
+}
 .goal-add {
   position: relative;
 }
@@ -3406,15 +3458,16 @@ select {
 }
 
 /* ── Plan review (plan_exit) ──
-   A full-window takeover laid out like the chat itself: header strip, the plan
+   Takes over the chat panel (not the window), laid out like the chat itself: header strip, the plan
    in the transcript's centred column, a critter crew, and the workspace deck
    (Deck.css) holding the feedback box with Reject / Accept beside send. The
    shared `.deck`, `.statusrow` and `.inputwrap` rules style the bottom half,
    so it can never drift from the real composer. */
 .plan-review {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: var(--z-modal-raised);
+  /* Over the panel's floating head (4), under the window's title row (6) and the sidebar peek. */
+  z-index: 5;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -3425,17 +3478,16 @@ select {
   display: flex;
   align-items: center;
   gap: var(--space-5);
-  height: 38px;
-  padding: 0 var(--rail);
+  height: 34px;
+  padding: 0 var(--space-8);
   border-bottom: 1px solid var(--border);
   font-size: var(--fs-base);
   line-height: 1.3;
   user-select: none;
 }
-/* Same traffic-light clearance and optical lift as `.chat-head-strip`. */
-.platform-macos .plan-review-head {
-  height: 36.5px;
-  padding: 0 var(--rail) 1.5px 82px;
+/* Sidebar hidden: the window's title row floats over the panel's top, so the plan starts under it. */
+.studio-win:is([data-layout="rail"], [data-layout="solo"]) .plan-review {
+  top: var(--title-row);
 }
 .plan-review-title {
   color: var(--text);
@@ -3989,64 +4041,6 @@ select {
   text-decoration-color: color-mix(in srgb, var(--ken) 50%, transparent);
 }
 
-/* Ken's runnable-prompt block: Ken-tinted, with a Send-to-GG-Coder button. */
-.markdown .ken-prompt-block {
-  margin: 0.6em 0;
-  /* Neutral card (no pink): a subtle raised surface with the standard border,
-     so the prompt reads as an actionable block without the heavy magenta tint. */
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface-1);
-  overflow: hidden;
-}
-.markdown .ken-prompt-body {
-  margin: 0;
-  padding: var(--space-6) var(--space-7);
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  color: var(--text);
-  font-family: var(--sans);
-  font-size: 0.92em;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  -webkit-user-select: text;
-}
-/* Send button: neutral surface, standard border, with the Ken color reserved
-   for the text + icon only (the accent, not the whole button). No pink fill. */
-.markdown .ken-prompt-send {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0 var(--space-7) var(--space-6);
-  padding: 5px 11px;
-  font-family: var(--sans);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1;
-  color: var(--ken);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-button);
-  cursor: pointer;
-  transition:
-    color var(--t-fast),
-    border-color var(--t-fast),
-    background var(--t-fast);
-}
-.markdown .ken-prompt-send:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background: var(--surface-1);
-}
-/* Sent: settles to a quiet confirmed state in success green, no longer the
-   call-to-action Ken accent. */
-.markdown .ken-prompt-send.sent {
-  color: var(--success);
-  cursor: default;
-  opacity: 0.85;
-}
 /* Tables scroll sideways inside their own frame (Markdown.tsx ScrollTable)
    rather than squeezing. The chat breaks long words anywhere so prose never
    overflows, but inside a table that let the browser shrink short columns to
@@ -4123,9 +4117,9 @@ select {
   margin-top: var(--space-4);
 }
 /* Prose and lists keep the ~72-character reading measure. Tables, code blocks
-   and Ken's prompt blocks are data, not lines of reading, so they take the
-   full conversation column (long code lines wrap far less). */
-.assistant-text .markdown > :not(.md-table-scroll, .code-block, .ken-prompt-block) {
+   and chat cards (Ken's prompts) are data, not lines of reading, so they take
+   the full conversation column (long code lines wrap far less). */
+.assistant-text .markdown > :not(.md-table-scroll, .code-block, .chat-card) {
   max-width: 36em;
 }
 /* A clear gap between paragraphs, lists and code: one blank line's worth. */
@@ -5657,20 +5651,6 @@ select {
   -webkit-mask-image: linear-gradient(to bottom, #000 60%, rgba(0, 0, 0, 0.25) 100%);
 }
 
-/* Motion's one-click starting points: a wrapping row just above the activity
-   bar, aligned to the same rail as the rest of the live region. */
-.motion-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--rail);
-}
-.motion-starter {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-}
-
 /* Picker list reveal: the loaded rows fade up once when discovery finishes
    (the wrapper mounts once, so filtering doesn't re-trigger it). */
 .picker-reveal {
@@ -7049,4 +7029,57 @@ select {
 .shell-run-err {
   color: var(--warning);
   font-style: italic;
+}
+
+/* ── Launch splash (BootSplash.tsx; #boot is placed in index.html) ── */
+#boot {
+  isolation: isolate;
+}
+/* The shell's own backdrop, on a layer so it can fade while the dust falls. */
+#boot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg-wash), var(--bg);
+}
+#boot.boot-out {
+  pointer-events: none;
+}
+#boot.boot-out::before {
+  opacity: 0;
+  transition: opacity 360ms var(--ease-out);
+}
+.boot-gg {
+  color: var(--bright);
+}
+/* Waiting: a slow band of light across the settled letters. */
+.boot-gg.boot-shimmer {
+  background: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--bright) 62%, transparent) 40%,
+      var(--bright) 50%,
+      color-mix(in srgb, var(--bright) 62%, transparent) 60%
+    )
+    0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: boot-shimmer 2.2s linear infinite;
+  animation-play-state: var(--loop-play-state, running);
+}
+@keyframes boot-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-gg.boot-shimmer {
+    animation: none;
+    background: none;
+    color: var(--bright);
+  }
 }

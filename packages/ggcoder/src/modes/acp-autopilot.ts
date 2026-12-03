@@ -7,9 +7,9 @@
  */
 import type { Provider } from "@abukhaled/gg-ai";
 import { getModel } from "@abukhaled/gg-core";
-import { AgentSession } from "../core/agent-session.js";
-import { buildKenAutopilotSystemPrompt } from "../core/ken-prompt.js";
-import { validateKenModelPref } from "../core/ken-model.js";
+import { AgentSession } from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { buildKenAutopilotSystemPrompt } from "@abukhaled/gg-engine/internal/core/ken-prompt.js";
+import { validateKenModelPref } from "@abukhaled/gg-engine/internal/core/ken-model.js";
 import { KEN_ALLOWED_TOOLS, lastAssistantText } from "../app-sidecar/ken-context.js";
 import { loadKenModelPref } from "../app-sidecar/app-settings.js";
 

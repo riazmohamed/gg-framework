@@ -1,6 +1,6 @@
-import { PaidModelConfirmationError } from "../core/agent-session.js";
-import { getModel } from "../core/model-registry.js";
-import { CONFIRM_PAID_FLAG } from "../core/slash-commands.js";
+import { PaidModelConfirmationError } from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { getModel } from "@abukhaled/gg-core";
+import { CONFIRM_PAID_FLAG } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
 
 /**
  * The TUI switches models itself rather than through

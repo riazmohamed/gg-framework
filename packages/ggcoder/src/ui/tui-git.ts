@@ -1,5 +1,5 @@
-import type { SlashCommand } from "../core/slash-commands.js";
-import { getGitHubRepoSlug } from "../utils/github.js";
+import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
+import { getGitHubRepoSlug } from "@abukhaled/gg-engine/internal/utils/github.js";
 import {
   GITHUB_ITEM_LIMIT,
   getGitOverview,

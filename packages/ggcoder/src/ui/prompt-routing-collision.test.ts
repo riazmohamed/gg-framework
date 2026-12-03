@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { routePromptCommandInput } from "./prompt-routing.js";
-import { PROMPT_COMMANDS } from "../core/prompt-commands.js";
+import { PROMPT_COMMANDS } from "@abukhaled/gg-engine/internal/core/prompt-commands.js";
 
 /**
  * A user file at ~/.gg/commands/<name>.md that collides with a built-in prompt

@@ -1,5 +1,8 @@
 import type { AgentTool } from "@abukhaled/gg-agent";
-import { AgentSession, type AgentSessionOptions } from "../core/agent-session.js";
+import {
+  AgentSession,
+  type AgentSessionOptions,
+} from "@abukhaled/gg-engine/internal/core/agent-session.js";
 import {
   GOAL_HOLD_OPTION,
   GOAL_START_OPTION,
@@ -7,11 +10,11 @@ import {
   renderGoalPrompt,
   type GoalBriefExtras,
   type GoalRecord,
-} from "../core/goals-store.js";
-import { collectProjectContext } from "../system-prompt.js";
-import { getModel, withoutPaidTier } from "../core/model-registry.js";
-import type { ChildModelPick } from "../core/subagent-manager.js";
-import { holdGoalRun } from "../core/goal-run-marker.js";
+} from "@abukhaled/gg-engine/internal/core/goals-store.js";
+import { collectProjectContext } from "@abukhaled/gg-engine/internal/system-prompt.js";
+import { getModel, withoutPaidTier } from "@abukhaled/gg-core";
+import type { ChildModelPick } from "@abukhaled/gg-engine/internal/core/subagent-manager.js";
+import { holdGoalRun } from "@abukhaled/gg-engine/internal/core/goal-run-marker.js";
 import { GOAL_TEAM } from "./goal-team.js";
 
 /**

@@ -1,6 +1,6 @@
 import type { ContentPart, Message } from "@abukhaled/gg-ai";
-import { describeTurnVerification } from "../core/run-status.js";
-import { collectVerificationEvidence } from "../core/verification-evidence.js";
+import { describeTurnVerification } from "@abukhaled/gg-engine/internal/core/run-status.js";
+import { collectVerificationEvidence } from "@abukhaled/gg-engine/internal/core/verification-evidence.js";
 
 /** Tools whose successful call changes project files. */
 const MUTATING_TOOLS = new Set(["write", "edit", "ui_adopt"]);

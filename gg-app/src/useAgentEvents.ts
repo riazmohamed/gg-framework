@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { isHookKind, type HookKind } from "./HookNotice";
+import { continueSession } from "./session-continuations";
 import {
   listCommands,
   listModels,
@@ -14,7 +15,9 @@ import {
   type ProjectTask,
   type QueuedMessage,
   type SlashCommand,
+  type PrCardData,
 } from "./agent";
+import { prCardItem, withPrCards } from "./pr-card";
 import {
   askItemFor,
   closeAsks,
@@ -28,6 +31,7 @@ import {
   withOpenAsks,
 } from "./ask-user";
 import { formatTokenCount } from "./ActivityBar";
+import { parseRunProgress } from "./task-activity";
 import type { LiveToolEntry } from "./transcript-item";
 
 /** Pure: an approved plan's progress, from a `plan_progress` event or a state frame. */
@@ -332,7 +336,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
         const id = nextId();
         streamingIdRef.current = id;
         liveText.begin(id, text);
-        setItems((prev) => [...prev, { kind: "assistant", id, text }]);
+        setItems((prev) => [...prev, { kind: "assistant", id, text, at: Date.now() }]);
       } else {
         // Subsequent tokens: buffer and flush on the 100ms timer
         pendingChunksRef.current += text;
@@ -355,7 +359,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
     const id = nextId();
     streamingIdRef.current = id;
     liveText.begin(id, held);
-    setItems((prev) => [...prev, { kind: "assistant", id, text: held }]);
+    setItems((prev) => [...prev, { kind: "assistant", id, text: held, at: Date.now() }]);
   }, [liveText, nextId, setItems]);
 
   // Flush any pending buffered text and end the current streaming section.
@@ -630,6 +634,12 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           // A session switched back to: its context, plan steps and queue come
           // with the frame, not only with its next turn.
           if (typeof d.contextTokens === "number") setContextTokens(d.contextTokens);
+          // ...and a run in progress keeps counting from its real total, not from 0.
+          const progress = readyState.running ? parseRunProgress(d.runProgress) : null;
+          if (progress && progress.outputTokens > tokensRef.current) {
+            tokensRef.current = progress.outputTokens;
+            setTokens(progress.outputTokens);
+          }
           if (d.planProgress !== undefined) {
             const { total, completed } = parsePlanProgress(d.planProgress);
             planTotalRef.current = total;
@@ -694,6 +704,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
             kind: "user",
             id: nextId(),
             text,
+            at: Date.now(),
             ...(images.length > 0 ? { images } : {}),
             ...(chips.length > 0 ? { attachments: chips } : {}),
           });
@@ -1344,6 +1355,10 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           // the (already-cleared) transcript so the user sees what's running.
           pushItem({ kind: "task", id: nextId(), title: String(d.title ?? "") });
           break;
+        case "fix_all_step":
+          // A Fix all step opened a fresh session: head it with "Fix 3 of 41 · …", as a task run does.
+          pushItem({ kind: "task", id: nextId(), title: String(d.title ?? "") });
+          break;
         case "tasks_run_done":
           // Run-all sweep finished — nothing to render; the modal reflects it.
           break;
@@ -1422,6 +1437,16 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
             });
           });
           schedulePromotionEnd();
+          break;
+        }
+        case "pr_card": {
+          // A PR the agent, a sub-agent or the ship key opened, after the run's
+          // reply. The same PR again replaces its older card.
+          const card = d as unknown as PrCardData;
+          if (typeof card.url !== "string" || typeof card.number !== "number") break;
+          endStreamingText();
+          const item = prCardItem(card, nextId());
+          setItems((prev) => withPrCards(prev, [item]));
           break;
         }
         case "checkout_notice": {
@@ -1556,8 +1581,21 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           setQueuedCount(0);
           setQueuedMessages([]);
           // The old session's title and file belong to it: the title row and
-          // the sidebar must not carry them into the new one.
-          setState((s) => (s ? { ...s, sessionTitle: undefined, sessionPath: "" } : s));
+          // the sidebar must not carry them into the new one. An accepted
+          // plan's build continues the same conversation, so its reset sends it.
+          {
+            const keptTitle =
+              typeof d.sessionTitle === "string" && d.sessionTitle.trim()
+                ? d.sessionTitle
+                : undefined;
+            // The new file, when the reset names it (the sidebar matches the window by it).
+            const nextPath = typeof d.sessionPath === "string" ? d.sessionPath : "";
+            // An accepted plan's build continues this conversation in a new file.
+            const lastPath = stateRef.current?.sessionPath;
+            if (typeof d.planTotal === "number" && lastPath && nextPath && lastPath !== nextPath)
+              continueSession(lastPath, nextPath);
+            setState((s) => (s ? { ...s, sessionTitle: keptTitle, sessionPath: nextPath } : s));
+          }
           endStreamingText();
           subagentGroupIdRef.current = null;
           subagentGroupByAgentRef.current.clear();
@@ -1608,6 +1646,10 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
                   additionalRoots: (d.additionalRoots as string[] | undefined) ?? s.additionalRoots,
                   worktreeOf:
                     d.worktreeOf !== undefined ? (d.worktreeOf as string | null) : s.worktreeOf,
+                  ggWorktreeOf:
+                    d.ggWorktreeOf !== undefined
+                      ? (d.ggWorktreeOf as string | null)
+                      : s.ggWorktreeOf,
                   sessionPath: (d.sessionPath as string | undefined) ?? s.sessionPath,
                 }
               : s,

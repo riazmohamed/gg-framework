@@ -1,7 +1,7 @@
 import chalk from "chalk";
 import type { Provider } from "@abukhaled/gg-ai";
 import { renderLogoBlock } from "../cli/shared.js";
-import { AUTH_PROVIDERS } from "../core/auth-providers.js";
+import { AUTH_PROVIDERS } from "@abukhaled/gg-core";
 
 // Defaults — ogcoder branding. ggeditor passes its own palette.
 const DEFAULT_GRADIENT = [

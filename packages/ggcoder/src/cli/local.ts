@@ -1,14 +1,19 @@
 import chalk from "chalk";
 import { parseLocalModelId } from "@abukhaled/gg-core";
-import { ensureAppDirs } from "../config.js";
-import { initLogger, log, closeLogger } from "../core/logger.js";
+import { ensureAppDirs } from "@abukhaled/gg-engine/internal/config.js";
+import { log, closeLogger } from "@abukhaled/gg-core";
+import { initLogger } from "@abukhaled/gg-engine/internal/core/logger.js";
 import {
   LocalEndpointError,
   addCustomEndpoint,
   removeCustomEndpoint,
-} from "../core/local-endpoint-store.js";
-import { localStatePayload, scanLocalModels, type LocalStatePayload } from "../core/local-scan.js";
-import { clearRuntimeModels } from "../core/model-registry.js";
+} from "@abukhaled/gg-engine/internal/core/local-endpoint-store.js";
+import {
+  localStatePayload,
+  scanLocalModels,
+  type LocalStatePayload,
+} from "@abukhaled/gg-engine/internal/core/local-scan.js";
+import { clearRuntimeModels } from "@abukhaled/gg-core";
 import { mcpColors as C } from "../ui/mcp.js";
 import { CLI_VERSION } from "./shared.js";
 

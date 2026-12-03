@@ -16,18 +16,17 @@ import {
   listGoals,
   markGoalKickoff,
   type GoalRecord,
-} from "../core/goals-store.js";
-import { goalRunningElsewhere } from "../core/goal-run-marker.js";
+} from "@abukhaled/gg-engine/internal/core/goals-store.js";
+import { goalRunningElsewhere } from "@abukhaled/gg-engine/internal/core/goal-run-marker.js";
 import {
   GOAL_RUNTIME_PROVENANCE,
   goalListStatus,
   summarizeGoal,
   type GoalSummary,
-} from "../core/goal-summary.js";
-import { getModel } from "../core/model-registry.js";
+} from "@abukhaled/gg-engine/internal/core/goal-summary.js";
+import { getModel, log } from "@abukhaled/gg-core";
 import { goalCritterPick } from "../goals-agent/goals-agent.js";
-import { SessionManager } from "../core/session-manager.js";
-import { log } from "../core/logger.js";
+import { SessionManager } from "@abukhaled/gg-engine/internal/core/session-manager.js";
 import { readBody, json } from "./http.js";
 import type { SessionRouteContext } from "./route-context.js";
 

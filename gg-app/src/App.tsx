@@ -69,16 +69,24 @@ import {
   type PromptSegment,
   answerAskUser,
   selectWorkspace,
+  isSupersededSelection,
+  getSettings,
   importTranscript,
   openProjectPath,
   focusWindow,
   openSessionWindow,
   setProjectHidden,
+  listSessionPage,
   reportWindowSession,
   type SessionStatus,
   type WindowSessionMode,
   type PreviewStack,
+  openUrl,
+  type PrAnswer,
+  type PrRef,
 } from "./agent";
+import { changesReply, latestPrCards, prCardAnswers, prCardItem, shipReply } from "./pr-card";
+import { ShipButton, shippedToast } from "./GitShipModal";
 import {
   answerAskItem,
   askItemFor,
@@ -124,12 +132,13 @@ import { FoldersPanel } from "./FoldersPanel";
 import { LivePreviewPanel } from "./LivePreviewPanel";
 import { livePreviewAvailable } from "./livePreviewAvailable";
 import { previewStart } from "./preview-start";
+import { usePhoneControl } from "./usePhoneControl";
 import { useLivePreview } from "./useLivePreview";
 import { MemoryModal } from "./MemoryModal";
 import { GoalSettingsModal } from "./GoalSettingsModal";
 import { isHiddenScroller } from "./transcript-pin";
 import { emptyTranscriptStatus } from "./transcript-status";
-import { MotionStarters } from "./MotionStarters";
+import { MOTION_STARTERS } from "./motion-starters";
 import { ConfirmModal } from "./ConfirmModal";
 import { InitGitModal } from "./InitGitModal";
 import type { PlanDecision } from "./PlanDecisionNotice";
@@ -138,12 +147,12 @@ import { PlanReviewModal } from "./PlanReviewModal";
 import { McpElicitModal } from "./McpElicitModal";
 import { ProjectPicker } from "./ProjectPicker";
 import { type DraftEnhancement, followDraftEdit, rebaseSegments } from "./PromptEnhancement";
-import { ChatPicker } from "./ChatPicker";
-// The goal list and its New goal modal load on demand: they are only needed
-// once someone opens Goals.
-const GoalPicker = lazy(() =>
-  import("./GoalPicker").then((module) => ({ default: module.GoalPicker })),
+import { chatWorkspacePath, motionWorkspacePath } from "./motion-workspace";
+// The New goal page loads on demand: it is only needed once someone opens Goals.
+const GoalSetup = lazy(() =>
+  import("./GoalSetup").then((module) => ({ default: module.GoalSetup })),
 );
+import { CHAT_PHRASES, MOTION_PHRASES } from "./AsciiHero";
 import { HomeView, type HomeCard } from "./HomeView";
 import { HomeLead } from "./HomeLead";
 import { paradeOf } from "./CritterParade";
@@ -151,28 +160,38 @@ import { planOutcomes } from "./plan-outcome";
 import { projectCritter } from "./critter-silhouette";
 import { StudioIcon } from "./studio-icons";
 import { SettingsModal } from "./SettingsModal";
-import type { EntryView } from "./app-entry-view";
+import { railStart, type EntryView } from "./app-entry-view";
 import { peekIsOpen, useShell } from "./useShell";
 import { AppShell } from "./AppShell";
 import type { IconRailProps, StartMode } from "./IconRail";
 import type { SessionSidebarProps } from "./SessionSidebar";
 import { StatusGlyph } from "./StatusGlyph";
 import {
+  pendingOpenLanded,
   useModeList,
   useSidebarProjects,
+  withPendingOpen,
+  withPendingOpenRows,
+  type PendingOpen,
   type SidebarProject,
   type SidebarSession,
   type SidebarView,
 } from "./useWindowSessions";
 import { routeSessionClick, sessionView, sidebarViewFor } from "./sidebar-routing";
 import { useSetupReady } from "./useSetupReady";
+import { benchOpenMark, useBenchOpen } from "./bench-open";
+import { useTailFirst } from "./useTailFirst";
+
+/** How long a clicked row stays marked opening after its session opened, at most. */
+const PENDING_OPEN_GRACE_MS = 3000;
 import { useSubscriptionUsage } from "./TitleUsageMeter";
+import { fullResetLabel } from "./usage-display";
 import { showsQueuedBubble, submitDisposition } from "./submit-disposition";
 import { Toaster } from "./Toaster";
 import { ScorecardPanel } from "./Scorecard";
 import { useWindowFocused } from "./useWindowFocused";
 import { formatWorkspaceTitle } from "./workspace-title";
-import { chatTitle, firstPromptTitle, firstUserPrompt } from "./chat-title";
+import { IMPLEMENT_PLAN_PROMPT, chatTitle, firstPromptTitle, firstUserPrompt } from "./chat-title";
 import { useProgress } from "./useProgress";
 import { useTrophies } from "./useTrophies";
 import { TrophyUnlock } from "./TrophyUnlock";
@@ -194,12 +213,24 @@ import {
   type PendingAttachment,
 } from "./attachments";
 import { TranscriptRow } from "./TranscriptRow";
+import { useFinalReplies, useTimeMarkers } from "./TimeMarker";
 import { nextId, lastIssuedId, type Item, type LiveToolEntry } from "./transcript-item";
 import { useTranscriptScroll } from "./useTranscriptScroll";
 import { useTrayIntents } from "./useTrayIntents";
 import { useAttachments } from "./useAttachments";
 import { useDragOverlay, useWindowFileDrop } from "./useFileDrop";
-import { DeckMenu, LiveKey, TitleBarActions, type LiveKeyState } from "./WorkspaceHeaderActions";
+import {
+  DeckMenu,
+  LiveKey,
+  MapKey,
+  TitleBarActions,
+  type LiveKeyState,
+} from "./WorkspaceHeaderActions";
+import { FeatureMapPanel } from "./FeatureMapPanel";
+import { useFeatureMap } from "./useFeatureMap";
+import { FixesPanel } from "./FixesPanel";
+import { fixAllBadge } from "./fix-all";
+import { useFixAll } from "./useFixAll";
 import { AppPreview, type PickedOnPage } from "./AppPreview";
 import { useAppPreview } from "./useAppPreview";
 import { devUrlFor, pickedLabel } from "./preview-pages";
@@ -220,16 +251,13 @@ import { usePromptHistory } from "./usePromptHistory";
 import { usePromptEnhance } from "./usePromptEnhance";
 import { shellCommandFromInput, shellItemFromHistory, useShellRuns } from "./useShellRuns";
 import { filterShellSuggestions, shellEnterPicks } from "./shell-menu";
-import { usePhoneControl } from "./usePhoneControl";
+import { markAppReady } from "./boot";
 import "./App.css";
 import { queueIdsForBubbles } from "./queued-bubble";
 import "./Deck.css";
 import "./Trophies.css";
 import "./Studio.css";
 
-/** What Accept tells GG once the plan is approved. */
-const IMPLEMENT_PLAN_PROMPT =
-  "The plan has been approved. Implement it now, following each step in order.";
 const DEFAULT_INPUT_PLACEHOLDER = "Type a message, / commands, @ files, @Ken for help";
 const INPUT_PLACEHOLDERS = [
   DEFAULT_INPUT_PLACEHOLDER,
@@ -422,6 +450,8 @@ function App(): React.ReactElement {
   // "done" state, which PERSISTS until the next run starts — the window really
   // is finished until you ask for something else (see window-glow.ts).
   const [hasFinishedRun, setHasFinishedRun] = useState(false);
+  // That run was stopped (Esc, Stop): the sidebar marks it × rather than ✓.
+  const [lastRunStopped, setLastRunStopped] = useState(false);
 
   // Stable per window: seeded off the label, so a tiled grid never shows the
   // same glow twice, and a given window keeps its placement across reloads.
@@ -436,6 +466,7 @@ function App(): React.ReactElement {
     if (running) {
       wasRunning.current = true;
       setHasFinishedRun(false);
+      setLastRunStopped(false);
       return;
     }
     if (!wasRunning.current) return;
@@ -610,7 +641,11 @@ function App(): React.ReactElement {
     homeRefreshSignal,
     setHomeRefreshSignal,
     closeTraySettings,
-  } = useTrayIntents({ needsProject, setWorkspaceMode, setEntryView, setShowPicker });
+  } = useTrayIntents({
+    // Called only after mount, once these (below) exist.
+    onNewChat: () => openFresh("chat"),
+    onNewCode: () => showCodeHome(),
+  });
   // Initialize-git modal (shown via the top-right button when not yet a repo).
   const [showInitGit, setShowInitGit] = useState(false);
   // True once the initial hydrate (state + models + commands + history) has
@@ -667,8 +702,13 @@ function App(): React.ReactElement {
     jumpToNew,
     jumpToAsk,
   } = useTranscriptScroll({ items, scrollRef, chatLayout });
+  // A long reopened conversation paints its newest rows first.
+  const mountedItems = useTailFirst(visibleItems, transcriptEpoch, maybeScrollToBottom);
   // Each plan row's decision, so its PLAN MODE banner can turn into the outcome.
   const planOutcomeById = useMemo(() => planOutcomes(items), [items]);
+  const timeMarkerById = useTimeMarkers(items);
+  const finalReplyIds = useFinalReplies(items, running);
+  const prAnswerById = useMemo(() => prCardAnswers(items), [items]);
 
   const setDragOverActive = useDragOverlay({ isFileDragOver, setIsFileDragOver });
 
@@ -1181,6 +1221,7 @@ function App(): React.ReactElement {
     stickToBottomRef,
     liveText,
     onGoalNeedsResume: resumeCutOffGoal,
+    onRunEnd: (run) => setLastRunStopped(run.outcome === "cancelled"),
   });
 
   // Run the connect/ready flow against the current sidecar and hydrate state,
@@ -1197,20 +1238,6 @@ function App(): React.ReactElement {
     try {
       await waitForReady();
       readyRef.current = true;
-      const st = await getState().catch(() => null);
-      if (st) {
-        setState(st);
-        for (const message of takeNewBlockedSkillMessages(st.blockedSkills, localStorage)) {
-          toast(message, "warning", 8000);
-        }
-        for (const message of takeNewSecurityNotices(st.installedThreats, localStorage)) {
-          toast(message, "warning", 12000);
-        }
-        setRunning(st.running);
-        setStatus(st.runState === "cancelling" ? "cancelling..." : "ready");
-      } else {
-        setConnectError("Couldn't read this session from the agent.");
-      }
       // Retries: this is the only unprompted model load, and an empty list
       // disables the picker for the whole session (see loadModelsWithRetry).
       // Deliberately NOT awaited — nothing below needs the list, and blocking on
@@ -1226,13 +1253,31 @@ function App(): React.ReactElement {
       ).then((ok) => {
         if (!ok && hydrateGenerationRef.current === generation) setModelsFailed(true);
       });
-      const cmds = await listCommands();
+      // None of these depend on each other: fetched together, applied in one
+      // render. The transcript is fetched explicitly when resuming a session —
+      // the webview only sees live SSE events, so past messages aren't pushed.
+      const [st, cmds, projectTasks, history] = await Promise.all([
+        getState().catch(() => null),
+        listCommands(),
+        // Project task list for the Tasks modal + nav button.
+        listTasks(),
+        listHistory(),
+      ]);
+      if (st) {
+        setState(st);
+        for (const message of takeNewBlockedSkillMessages(st.blockedSkills, localStorage)) {
+          toast(message, "warning", 8000);
+        }
+        for (const message of takeNewSecurityNotices(st.installedThreats, localStorage)) {
+          toast(message, "warning", 12000);
+        }
+        setRunning(st.running);
+        setStatus(st.runState === "cancelling" ? "cancelling..." : "ready");
+      } else {
+        setConnectError("Couldn't read this session from the agent.");
+      }
       if (cmds.length > 0) setCommands(cmds);
-      // Project task list for the Tasks modal + nav button.
-      setProjectTasks(await listTasks());
-      // Hydrate the transcript when resuming an existing session — the webview
-      // only sees live SSE events, so past messages must be fetched explicitly.
-      const history = await listHistory();
+      setProjectTasks(projectTasks);
       const pendingShellRuns = Array.isArray(st?.pendingShellRuns) ? st.pendingShellRuns : [];
       void refreshShellTrust();
       if (history.length > 0) {
@@ -1313,10 +1358,11 @@ function App(): React.ReactElement {
                 return { kind: "info", id: nextId(), text: VIDEO_CAPABILITY_WARNING };
               if (h.shell) return shellItemFromHistory(h.shell, nextId(), pendingShellRuns);
               if (h.checkoutNotice) return { kind: "info", id: nextId(), text: h.checkoutNotice };
+              if (h.prCard) return prCardItem(h.prCard, nextId());
               // Ken "Send to GG Coder" prompts: restore the shimmer label, not the
               // full prompt body (matches live).
               if (h.kenSent && h.role === "user")
-                return { kind: "user", id: nextId(), text: h.text, kenSent: true };
+                return { kind: "user", id: nextId(), text: h.text, at: h.at, kenSent: true };
               // Persisted Ken (mentor) turns: his reply restores as a Ken bubble,
               // the `@Ken` question as a Ken-tinted user bubble (matches live).
               if (h.ken && h.role === "assistant")
@@ -1335,7 +1381,7 @@ function App(): React.ReactElement {
                   body: h.autopilot.body,
                   copySeed: h.autopilot.copySeed,
                 };
-              if (h.role !== "user") return { kind: h.role, id: nextId(), text: h.text };
+              if (h.role !== "user") return { kind: h.role, id: nextId(), text: h.text, at: h.at };
               // App-button prompts (e.g. "Initialize Git") were shown live as a
               // friendly shimmer label, not the expanded body. The label is
               // webview-only, so recover it from the restored prompt text. Slash
@@ -1348,6 +1394,7 @@ function App(): React.ReactElement {
                 kind: "user",
                 id: nextId(),
                 text: parsed ? parsed.text : h.text,
+                ...(h.at !== undefined ? { at: h.at } : {}),
                 command: h.command || label !== null,
                 ...(label !== null ? { label } : {}),
                 images: h.images && h.images.length > 0 ? h.images : undefined,
@@ -1358,10 +1405,13 @@ function App(): React.ReactElement {
                 ...(h.enhancements && h.enhancements.length > 0
                   ? { enhancements: h.enhancements }
                   : {}),
+                ...(h.prAnswer ? { prAnswer: h.prAnswer } : {}),
               };
             }),
           ),
         );
+        // The same PR opened again in a later run keeps only its newest card.
+        setItems(latestPrCards);
       }
       // History keeps a question's tool call but not its card: put back the
       // ones the agent is still waiting on.
@@ -1463,6 +1513,12 @@ function App(): React.ReactElement {
     // connected window (needsProject stays false there).
     if (!needsProject) void hydrate();
   }, [needsProject, hydrate, hydrateNonce]);
+
+  // The launch splash lifts once the first real page is showing: Home, or the
+  // restored session (or its connect error) once hydrated.
+  useEffect(() => {
+    if (restoreChecked && (needsProject || hydrated)) markAppReady();
+  }, [restoreChecked, needsProject, hydrated]);
 
   // Open Tasks in the deck, refreshing the list from the sidecar first so it
   // reflects any tasks the agent just added.
@@ -1877,7 +1933,12 @@ function App(): React.ReactElement {
   function submitText(
     text: string,
     label?: string,
-    opts?: { keepInput?: boolean; scheduled?: boolean; onError?: (error: unknown) => void },
+    opts?: {
+      keepInput?: boolean;
+      scheduled?: boolean;
+      prAnswer?: PrAnswer;
+      onError?: (error: unknown) => void;
+    },
   ): boolean {
     const trimmed = text.trim();
     // Mid-run this QUEUES as steering, exactly like a typed message (see
@@ -1900,9 +1961,11 @@ function App(): React.ReactElement {
       kind: "user",
       id: nextId(),
       text: trimmed,
+      at: Date.now(),
       command: label !== undefined || isWorkflowCommand(trimmed),
       ...(label !== undefined ? { label } : {}),
       ...(queued ? { queued: true } : {}),
+      ...(opts?.prAnswer ? { prAnswer: opts.prAnswer } : {}),
     });
     if (!opts?.keepInput) {
       setInput("");
@@ -1911,7 +1974,16 @@ function App(): React.ReactElement {
     if (disposition !== "queue") endStreamingText();
     // `scheduled` tells the sidecar nobody is watching this run, so an
     // ask_user in it gets the short (autopilot) deadline.
-    const sent = sendPrompt(trimmed, [], opts?.scheduled ? { scheduled: true } : undefined);
+    const sent = sendPrompt(
+      trimmed,
+      [],
+      opts?.scheduled || opts?.prAnswer
+        ? {
+            ...(opts.scheduled ? { scheduled: true } : {}),
+            ...(opts.prAnswer ? { prAnswer: opts.prAnswer } : {}),
+          }
+        : undefined,
+    );
     if (opts?.onError) void sent.catch(opts.onError);
     else void sent;
     return true;
@@ -1983,6 +2055,14 @@ function App(): React.ReactElement {
     return true;
   }
 
+  // The ship key's "Ask GG to fix": a failed or blocked commit/push goes to
+  // the agent the same way, leaving the draft alone.
+  function askAgentFromGit(prompt: string, label: string): boolean {
+    if (!submitText(prompt, label, { keepInput: true })) return false;
+    setDeckPanel(null);
+    return true;
+  }
+
   // A question whose answer the user chose to TYPE rather than click. The next
   // composer submit belongs to it, not to a new prompt.
   const typingAskRef = useRef<{ itemId: number; promptId: string; questionId: string } | null>(
@@ -2037,7 +2117,7 @@ function App(): React.ReactElement {
       stickToBottomRef.current = true;
       dismissOpenAsks();
       const bubbleId = nextId();
-      pushItem({ kind: "user", id: bubbleId, text: trimmed, kenSent: true });
+      pushItem({ kind: "user", id: bubbleId, text: trimmed, at: Date.now(), kenSent: true });
       endStreamingText();
       try {
         await sendPrompt(trimmed, [], { kenSent: true });
@@ -2093,6 +2173,27 @@ function App(): React.ReactElement {
     },
     [setItems, stickToBottomRef, windowRef],
   );
+
+  // A PR card's buttons reply with fixed words and name the card in the
+  // prompt's meta, so the answer holds even if the user edits the words.
+  // Request changes arms the answer for the next composer send.
+  const pendingPrAnswerRef = useRef<PrAnswer | null>(null);
+  const shipPr = useCallback((pr: PrRef) => {
+    pendingPrAnswerRef.current = null;
+    submitTextRef.current(shipReply(pr), undefined, {
+      keepInput: true,
+      prAnswer: { url: pr.url, answer: "ship" },
+    });
+  }, []);
+  const requestPrChanges = useCallback((pr: PrRef) => {
+    pendingPrAnswerRef.current = { url: pr.url, answer: "changes" };
+    setInput(changesReply(pr));
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
+    });
+  }, []);
 
   // "Something else" on a question: send the user to the composer they already
   // type in (seeded, when they got here by typing a character) instead of a
@@ -2420,9 +2521,20 @@ function App(): React.ReactElement {
       enhancement && enhancement.plain === input
         ? (rebaseSegments(enhancement.segments, input, trimmed) ?? undefined)
         : undefined;
+    // The send a PR card's Request changes armed, while that card is still here.
+    const armed = pendingPrAnswerRef.current;
+    pendingPrAnswerRef.current = null;
+    const prAnswer =
+      armed && items.some((it) => it.kind === "pr_card" && it.pr.url === armed.url)
+        ? armed
+        : undefined;
     const meta: PromptMeta | undefined =
-      sentEnhancements || pickMeta
-        ? { ...(sentEnhancements ? { enhancements: sentEnhancements } : {}), ...pickMeta }
+      sentEnhancements || pickMeta || prAnswer
+        ? {
+            ...(sentEnhancements ? { enhancements: sentEnhancements } : {}),
+            ...pickMeta,
+            ...(prAnswer ? { prAnswer } : {}),
+          }
         : undefined;
     // While a run is in flight, the message is QUEUED as steering (the sidecar
     // injects it mid-loop). Attachments queue too — they're persisted and ride
@@ -2435,12 +2547,14 @@ function App(): React.ReactElement {
         kind: "user",
         id: bubbleId,
         text: trimmed,
+        at: Date.now(),
         command: isWorkflowCommand(trimmed),
         images: queuedImgs.length > 0 ? queuedImgs : undefined,
         attachments: withPick(attachmentChips(attachments)),
         files: mentionedPaths.length > 0 ? mentionedPaths : undefined,
         enhancements: sentEnhancements,
         queued: showsQueuedBubble("queue", supersedesQuestion) ? true : undefined,
+        ...(prAnswer ? { prAnswer } : {}),
       });
       setInput("");
       clearAttachments();
@@ -2458,11 +2572,13 @@ function App(): React.ReactElement {
       kind: "user",
       id: bubbleId,
       text: trimmed,
+      at: Date.now(),
       command: isWorkflowCommand(trimmed),
       images: imgPreviews.length > 0 ? imgPreviews : undefined,
       attachments: withPick(attachmentChips(attachments)),
       files: mentionedPaths.length > 0 ? mentionedPaths : undefined,
       enhancements: sentEnhancements,
+      ...(prAnswer ? { prAnswer } : {}),
     });
     // Warn the user when a video attachment is sent to a model without native
     // video analysis — the agent can still use ffmpeg to extract frames/audio,
@@ -2648,8 +2764,8 @@ function App(): React.ReactElement {
 
   // ── The Studio shell: sidebar, rail, and this window's live status ──
   const setup = useSetupReady(homeRefreshSignal);
-  const sidebarData = useSidebarProjects(homeRefreshSignal);
   const [sideQuery, setSideQuery] = useState("");
+  const sidebarData = useSidebarProjects(homeRefreshSignal, sideQuery);
   const [sideSearchOpen, setSideSearchOpen] = useState(false);
   // Settings and a picker can open over a live workspace and close back to it.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -2663,13 +2779,9 @@ function App(): React.ReactElement {
   const pickedMode: SidebarView | null = needsProject
     ? entryView === "projects"
       ? "code"
-      : entryView === "chats"
-        ? "chat"
-        : entryView === "goals"
-          ? "goal"
-          : entryView === "motion"
-            ? "motion"
-            : null
+      : entryView === "goals"
+        ? "goal"
+        : null
     : showPicker
       ? pickerFor
       : null;
@@ -2682,21 +2794,28 @@ function App(): React.ReactElement {
     mode: workspaceMode === "chat" || workspaceMode === "motion" ? workspaceMode : "code",
   });
   const modeList = useModeList(sidebarView, sidebarData.windows, homeRefreshSignal);
+  // A sidebar session clicked open here and still loading.
+  const [pendingOpen, setPendingOpen] = useState<PendingOpen | null>(null);
   // Settings puts its pages' list in the window's left column, in place of
   // the rail and the sessions.
   const [settingsNavSlot, setSettingsNavSlot] = useState<HTMLDivElement | null>(null);
   const settingsSide = <div className="settings-side" ref={setSettingsNavSlot} />;
   const usage = useSubscriptionUsage(state?.provider ?? "");
   const selfBusy = running || kenRunning || autopilotReviewing;
-  const selfStatus: SessionStatus = running
-    ? "run"
-    : openQuestion || planReview !== null
+  // A question blocks the run on the user, so it's "ask" even mid-run; autopilot
+  // reviewing between rounds is still working, so its window doesn't read done.
+  const selfStatus: SessionStatus =
+    openQuestion || (!running && planReview !== null)
       ? "ask"
-      : currentErrorId !== null
-        ? "bad"
-        : hasFinishedRun
-          ? "ok"
-          : "idle";
+      : selfBusy
+        ? "run"
+        : currentErrorId !== null
+          ? "bad"
+          : hasFinishedRun
+            ? lastRunStopped
+              ? "stop"
+              : "ok"
+            : "idle";
   const firstPrompt = firstPromptTitle(items);
   const sessionTitle = state?.goal
     ? state.goal.name
@@ -2725,8 +2844,10 @@ function App(): React.ReactElement {
       // Without it the sidebar can't match this window to its listed session:
       // it showed the session twice, and clicking the copy reopened it.
       sessionPath: sessionOpen ? state?.sessionPath || null : null,
+      ggWorktreeOf: sessionOpen ? (state?.ggWorktreeOf ?? null) : null,
       title: sessionOpen ? reportTitle : null,
       status: sessionOpen ? selfStatus : "idle",
+      unverified: sessionOpen && selfStatus === "ok" && activity.phase === "unverified",
       open: sessionOpen,
     });
   }, [
@@ -2734,8 +2855,10 @@ function App(): React.ReactElement {
     sessionOpen,
     state?.cwd,
     state?.sessionPath,
+    state?.ggWorktreeOf,
     reportTitle,
     selfStatus,
+    activity.phase,
     hydrateNonce,
     transcriptEpoch,
   ]);
@@ -2754,9 +2877,32 @@ function App(): React.ReactElement {
     session: needsProject ? null : draftKey(state, windowLabel),
     onStartDevServer: startDevServer,
   });
+  // The Feature map shares the preview's slot: one panel at a time. Its actions run in this session.
+  const canFeatureMap = canLivePreview;
+  const sendFromMap = useCallback(
+    (prompt: string, label: string) => submitTextRef.current(prompt, label, { keepInput: true }),
+    [],
+  );
+  const featureMap = useFeatureMap({
+    enabled: canFeatureMap,
+    cwd: state?.cwd ?? null,
+    running,
+    onSend: sendFromMap,
+  });
+  // Fix all lives beside the session, so its badge outlasts the fresh session each step starts.
+  const fixAll = useFixAll({ enabled: canFeatureMap, cwd: state?.cwd ?? null });
+  const [fixesOpen, setFixesOpen] = useState(false);
+  const fixesBadge = canFeatureMap ? fixAllBadge(fixAll.state) : null;
   const previewShown = canLivePreview && appPreview.open && !settingsOpen && !showPicker;
+  const mapShown =
+    canFeatureMap && featureMap.open && !previewShown && !settingsOpen && !showPicker;
   const { setAsideOpen } = shell;
-  useEffect(() => setAsideOpen(previewShown), [previewShown, setAsideOpen]);
+  useEffect(() => setAsideOpen(previewShown || mapShown), [previewShown, mapShown, setAsideOpen]);
+  // The aside keeps the last panel it showed, so a closing map doesn't turn into the preview mid-slide.
+  const [lastAside, setLastAside] = useState<"map" | "preview">("preview");
+  const shownAside = mapShown ? "map" : previewShown ? "preview" : null;
+  if (shownAside && shownAside !== lastAside) setLastAside(shownAside);
+  const asideIsMap = (shownAside ?? lastAside) === "map";
   const liveKeyState: LiveKeyState =
     appPreview.phase === "starting"
       ? "starting"
@@ -2767,7 +2913,25 @@ function App(): React.ReactElement {
           : appPreview.phase === "none"
             ? "none"
             : "off";
-  const { setOpen: setPreviewOpen } = appPreview;
+  const {
+    setOpen: setPreviewOpen,
+    hide: hidePreview,
+    toggle: togglePreviewOpen,
+    open: previewOpen,
+  } = appPreview;
+  const { setOpen: setMapOpen } = featureMap;
+  const togglePreview = useCallback(() => {
+    if (!previewOpen) setMapOpen(false);
+    togglePreviewOpen();
+  }, [previewOpen, setMapOpen, togglePreviewOpen]);
+  const openMap = useCallback(() => {
+    setPreviewOpen(false);
+    setMapOpen(true);
+  }, [setPreviewOpen, setMapOpen]);
+  const closeMap = useCallback(() => {
+    setMapOpen(false);
+    requestAnimationFrame(() => document.getElementById("map-key")?.focus({ preventScroll: true }));
+  }, [setMapOpen]);
   // The title row's slot for the preview's page tools (TitleBarActions).
   const [previewToolsHost, setPreviewToolsHost] = useState<HTMLElement | null>(null);
   const closePreview = useCallback(() => {
@@ -2782,10 +2946,10 @@ function App(): React.ReactElement {
     (picked: PickedOnPage) => {
       setPreviewPick(picked);
       // Over the chat, the panel steps back so the message box shows.
-      if (shell.asideOverlay) setPreviewOpen(false);
+      if (shell.asideOverlay) hidePreview();
       requestAnimationFrame(() => focusComposer());
     },
-    [shell.asideOverlay, setPreviewOpen, focusComposer],
+    [shell.asideOverlay, hidePreview, focusComposer],
   );
   // The page Settings opened over, so leaving it goes back there.
   const settingsReturnView = useRef<EntryView>("home");
@@ -2816,36 +2980,93 @@ function App(): React.ReactElement {
     }
     return false;
   };
-  const startMode = (mode: StartMode, project: string | null = null): void => {
-    // Browsing another mode's list over an open session, its own mode goes
-    // back to that session instead of opening its list.
-    const ownMode: StartMode = state?.goal ? "goal" : workspaceMode;
-    if (!needsProject && project === null && mode === ownMode && (showPicker || settingsOpen)) {
-      showScreen(() => {
-        setShowPicker(false);
-        setPickerFor(null);
-        setSettingsOpen(false);
+  // A fresh chat or video in the mode's own folder, as New session does for a project.
+  const openFresh = (mode: "chat" | "motion"): void => {
+    // A window the tray just built hasn't checked setup yet; the folder check
+    // below still catches a missing workspace folder.
+    if (setup.checked && !gateSetup()) return;
+    const agent = mode === "chat" ? (state?.chatAgent ?? "general") : "general";
+    void getSettings()
+      .then((settings) => {
+        const root = settings?.projectsRoot.trim() ?? "";
+        if (!root) throw new Error("set a workspace folder in Settings first");
+        const cwd = mode === "motion" ? motionWorkspacePath(root) : chatWorkspacePath(root);
+        return selectWorkspace(mode, cwd, undefined, agent);
+      })
+      .then(() =>
+        showScreen(() => {
+          setWorkspaceMode(mode);
+          setShowPicker(false);
+          setPickerFor(null);
+          setSettingsOpen(false);
+          resetForChosenProject();
+        }),
+      )
+      .catch((e: unknown) => {
+        if (isSupersededSelection(e)) return;
+        toast(
+          `Couldn't start a new ${mode === "motion" ? "video" : "chat"}: ${e instanceof Error ? e.message : String(e)}`,
+          "error",
+        );
       });
+  };
+  const startMode = (mode: StartMode, project: string | null = null): void => {
+    // A project's own list (sidebar "All sessions") always opens it.
+    if (project === null) {
+      const ownMode: StartMode = state?.goal ? "goal" : workspaceMode;
+      const start = railStart(mode, { ownMode, needsProject });
+      if (start === "return") {
+        showScreen(() => {
+          setShowPicker(false);
+          setPickerFor(null);
+          setSettingsOpen(false);
+        });
+      } else if (start === "fresh") {
+        if (mode === "chat" || mode === "motion") openFresh(mode);
+      } else if (start === "goal-setup") openGoalSetup();
+      else showCodeHome();
       return;
     }
     if (!gateSetup()) return;
-    const view: EntryView =
-      mode === "code"
-        ? "projects"
-        : mode === "chat"
-          ? "chats"
-          : mode === "goal"
-            ? "goals"
-            : "motion";
     showScreen(() => {
       setPickerProject(project);
       setPickerNonce((n) => n + 1);
       setSettingsOpen(false);
       if (needsProject) {
-        setWorkspaceMode(mode === "chat" ? "chat" : mode === "motion" ? "motion" : "code");
-        setEntryView(view);
+        setWorkspaceMode("code");
+        setEntryView("projects");
       } else {
-        setPickerFor(mode);
+        setPickerFor("code");
+        setShowPicker(true);
+      }
+    });
+  };
+  // Code's start page (hero, recent projects, Open a project), with the
+  // projects in the sidebar; over an open chat or goal it's an overlay.
+  const showCodeHome = (): void =>
+    showScreen(() => {
+      setSettingsOpen(false);
+      setPickerProject(null);
+      if (needsProject) {
+        setWorkspaceMode("code");
+        setEntryView("home");
+      } else {
+        setPickerFor("code");
+        setShowPicker(true);
+      }
+    });
+  // The New goal page, over an open session or in a fresh window.
+  const openGoalSetup = (): void => {
+    if (!gateSetup()) return;
+    showScreen(() => {
+      setPickerProject(null);
+      setPickerNonce((n) => n + 1);
+      setSettingsOpen(false);
+      if (needsProject) {
+        setWorkspaceMode("code");
+        setEntryView("goals");
+      } else {
+        setPickerFor("goal");
         setShowPicker(true);
       }
     });
@@ -2865,12 +3086,13 @@ function App(): React.ReactElement {
       const cwd = state.cwd;
       void selectWorkspace(workspaceMode, cwd, undefined, state.chatAgent ?? "general")
         .then(onProjectChosen)
-        .catch((e: unknown) =>
+        .catch((e: unknown) => {
+          if (isSupersededSelection(e)) return;
           toast(
             `Couldn't start a new session: ${e instanceof Error ? e.message : String(e)}`,
             "error",
-          ),
-        );
+          );
+        });
       return;
     }
     if (items.length > 0) void startNewSession();
@@ -2885,6 +3107,7 @@ function App(): React.ReactElement {
     const mode: WorkspaceMode =
       session.mode === "chat" ? "chat" : session.mode === "motion" ? "motion" : "code";
     await selectWorkspace(mode, project.path, sessionPath, session.chatAgent ?? "general");
+    benchOpenMark("ready");
     showScreen(() => {
       setWorkspaceMode(mode);
       setShowPicker(false);
@@ -2919,9 +3142,60 @@ function App(): React.ReactElement {
           resetForChosenProject();
         }),
       )
-      .catch((e: unknown) =>
+      .catch((e: unknown) => {
+        if (isSupersededSelection(e)) return;
         toast(
           `Couldn't start a new session: ${e instanceof Error ? e.message : String(e)}`,
+          "error",
+        );
+      });
+  };
+  // Code starts from a folder on disk: the folder picker, then a fresh session there.
+  const openProjectFolder = (): void => {
+    if (!gateSetup()) return;
+    void open({ directory: true, multiple: false, title: "Open a project" })
+      .then((picked) => {
+        if (typeof picked !== "string") return;
+        // Removed from the sidebar earlier? Opening it again brings it back.
+        void setProjectHidden(picked, false).catch(() => {});
+        newSessionIn(picked);
+      })
+      .catch((e: unknown) =>
+        toast(
+          `Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`,
+          "error",
+        ),
+      );
+  };
+  // "Pick up where you left off": the project's newest session, opened as a
+  // sidebar click would (its own window if it's open in one); none yet, a fresh one.
+  const resumeLatest = (project: SidebarProject): void => {
+    void listSessionPage(project.path, { limit: 1 })
+      .then(({ sessions: [latest] }) => {
+        if (!latest) {
+          newSessionIn(project.path);
+          return;
+        }
+        const listed = project.sessions.find((s) => s.path === latest.path);
+        onSidebarSession(
+          listed ?? {
+            key: latest.path,
+            title: latest.preview,
+            path: latest.path,
+            status: "ok",
+            windowLabel: null,
+            here: false,
+            mode: "code",
+            when: latest.lastActiveDisplay,
+            source: latest.source,
+            chatAgent: latest.chatAgent,
+          },
+          project,
+        );
+      })
+      .catch((e: unknown) =>
+        toast(
+          `Couldn't open ${project.name}: ${e instanceof Error ? e.message : String(e)}`,
           "error",
         ),
       );
@@ -2929,8 +3203,11 @@ function App(): React.ReactElement {
   const onSidebarSession = (session: SidebarSession, project: SidebarProject): void => {
     shell.closePeek();
     const route = routeSessionClick(session, windowLabel);
-    const fail = (verb: string) => (e: unknown) =>
+    const fail = (verb: string) => (e: unknown) => {
+      // Clicked another session before this one opened: that one wins, no error.
+      if (isSupersededSelection(e)) return;
       toast(`Couldn't ${verb}: ${e instanceof Error ? e.message : String(e)}`, "error");
+    };
     if (route.kind === "focus") {
       void focusWindow(route.label).catch(fail("switch to that window"));
     } else if (route.kind === "stay") {
@@ -2939,10 +3216,49 @@ function App(): React.ReactElement {
         setSettingsOpen(false);
       });
     } else {
-      void openHere(session, project).catch(fail("open that session"));
+      // The row lights up now, not when the agent has the session ready.
+      const pending: PendingOpen = { session, projectPath: project.path };
+      const settle = (): void => setPendingOpen((p) => (p === pending ? null : p));
+      setPendingOpen(pending);
+      void openHere(session, project).then(
+        // The window's own report normally takes over first (see below); a
+        // session that reopened under another file never matches it.
+        () => window.setTimeout(settle, PENDING_OPEN_GRACE_MS),
+        (e: unknown) => {
+          settle();
+          fail("open that session")(e);
+        },
+      );
     }
   };
+  useEffect(() => {
+    if (pendingOpen && pendingOpenLanded(sidebarData.projects, modeList.rows, pendingOpen))
+      setPendingOpen(null);
+  }, [pendingOpen, sidebarData.projects, modeList.rows]);
+  const sideProjects = useMemo(
+    () => withPendingOpen(sidebarData.projects, pendingOpen),
+    [sidebarData.projects, pendingOpen],
+  );
+  const sideModeList = useMemo(
+    () => ({ ...modeList, rows: withPendingOpenRows(modeList.rows, pendingOpen) }),
+    [modeList, pendingOpen],
+  );
+  useBenchOpen({
+    open: onSidebarSession,
+    projects: sideProjects,
+    modeRows: sideModeList.rows,
+    hydrated,
+  });
+  const railUsageWindow = usage.snapshot?.windows[0];
   const railProps: IconRailProps = {
+    usage:
+      usage.snapshot && railUsageWindow
+        ? {
+            label: `${railUsageWindow.label} usage`,
+            percent: railUsageWindow.usedPercent,
+            title: `${usage.snapshot.displayName} ${railUsageWindow.label} usage: ${Math.round(railUsageWindow.usedPercent)}% used · ${fullResetLabel(railUsageWindow.resetsAt, usage.now)}${usage.snapshot.stale ? " · last known" : ""}`,
+          }
+        : null,
     current: needsProject && entryView === "home" ? "new" : settingsShown ? "settings" : pickedMode,
     onNewSession: goNewSession,
     onSearch: () => {
@@ -2967,22 +3283,24 @@ function App(): React.ReactElement {
     /** It's this window's own session or goal. */
     here?: boolean;
   } | null>(null);
-  // Deleting this window's own session: a fresh one in the same folder first.
-  const leaveSession = async (): Promise<void> => {
-    if (!state?.cwd) return;
-    await selectWorkspace(workspaceMode, state.cwd, undefined, state.chatAgent ?? "general");
-    onProjectChosen();
-  };
-  // This window's own goal is gone: back to the goals list, with no session open.
-  const leaveDeletedGoal = (): void =>
+  // Leave this window with no session open, on Home or the goals list.
+  const leaveToEntry = (view: "home" | "goals"): void =>
     showScreen(() => {
       resetForChosenProject();
       setShowPicker(false);
       setSettingsOpen(false);
-      setWorkspaceMode("code");
-      setEntryView("goals");
+      if (view === "goals") setWorkspaceMode("code");
+      setEntryView(view);
       setNeedsProject(true);
     });
+  // Deleting this window's own session: release its file, then go Home. The
+  // empty session that takes its place stays unlisted, so nothing replaces it.
+  const leaveSession = async (): Promise<void> => {
+    if (!state?.cwd) return;
+    await selectWorkspace(workspaceMode, state.cwd, undefined, state.chatAgent ?? "general");
+    leaveToEntry("home");
+  };
+  const leaveDeletedGoal = (): void => leaveToEntry("goals");
   const sessionDialogEl =
     sessionDialog === null ? null : sessionDialog.kind === "delete-goal" ? (
       <DeleteGoalModal
@@ -3012,22 +3330,32 @@ function App(): React.ReactElement {
     );
   const sidebarProps: SessionSidebarProps = {
     view: sidebarView,
-    modeList,
-    projects: sidebarData.projects,
+    modeList: sideModeList,
+    projects: sideProjects,
     loading: sidebarData.loading,
     homeCurrent: needsProject && entryView === "home",
     onNewSession: () => {
       shell.closePeek();
-      goNewSession();
+      // The key starts one of the mode the sidebar shows, which can differ
+      // from the open session's (a chat open under Code's start page).
+      const own: SidebarView | null = needsProject ? null : state?.goal ? "goal" : workspaceMode;
+      if (sidebarView === "goal") openGoalSetup();
+      else if (sidebarView === own) goNewSession();
+      else if (sidebarView === "code") showCodeHome();
+      else openFresh(sidebarView);
     },
     onSession: onSidebarSession,
     onProject: (project) => {
       shell.closePeek();
       newSessionIn(project.path);
     },
+    onAllSessions: (project) => {
+      shell.closePeek();
+      startMode("code", project.path);
+    },
     onAddProject: () => {
       shell.closePeek();
-      startMode("code");
+      openProjectFolder();
     },
     onSessionNewWindow: (session, project) => {
       void openSessionWindow({
@@ -3074,12 +3402,10 @@ function App(): React.ReactElement {
       setSideSearchOpen(open);
       if (!open) setSideQuery("");
     },
-    // An update that's out takes the usage line's place.
+    // Usage is a ring in the rail; the foot only shows an update that's out.
     footer:
       appUpdate.version && (appUpdate.phase === "available" || appUpdate.phase === "installing") ? (
         <SidebarUpdate appUpdate={appUpdate} />
-      ) : usage.snapshot?.windows[0] ? (
-        <span>{`${usage.snapshot.windows[0].label.replace(/-hour$/i, "h")} usage ${Math.round(usage.snapshot.windows[0].usedPercent)}%`}</span>
       ) : undefined,
   };
   // Home: the parade is the projects' own critters; suggestions come from
@@ -3113,7 +3439,7 @@ function App(): React.ReactElement {
             id: p.path,
             icon: "folder",
             text: `Pick up where you left off in ${p.name}.`,
-            onPick: () => startMode("code", p.path),
+            onPick: () => resumeLatest(p),
           }));
   const sessionCards: HomeCard[] = [];
   if (workspaceMode === "code" && !state?.goal) {
@@ -3154,6 +3480,17 @@ function App(): React.ReactElement {
       });
   }
 
+  // Motion's starting points: each fills the start of a request to finish.
+  if (workspaceMode === "motion")
+    for (const starter of MOTION_STARTERS)
+      sessionCards.push({
+        id: starter.label,
+        icon: "play",
+        text: starter.label,
+        title: starter.hint,
+        onPick: () => fillComposer(starter.prompt),
+      });
+
   const shellView = (
     view: {
       title: React.ReactNode;
@@ -3183,6 +3520,18 @@ function App(): React.ReactElement {
     </AppShell>
   );
 
+  // A fresh window's Home, and Code's start page over an open chat or goal.
+  const codeHome = (
+    <HomeView walkers={homeWalkers} cards={startCards} lead={<HomeLead appUpdate={appUpdate} />}>
+      <button type="button" className="start-deck" onClick={openProjectFolder}>
+        <span className="ph">Open a project to start a session</span>
+        <span className="send" aria-hidden="true">
+          <StudioIcon name="up" size={14} />
+        </span>
+      </button>
+    </HomeView>
+  );
+
   // Show explicit recovery feedback while Rust resolves this window's durable
   // target. This branch used to paint only the dark background, which looked
   // indistinguishable from a dead/black webview during a slow recovery.
@@ -3206,20 +3555,14 @@ function App(): React.ReactElement {
               ? { title: <span>New session</span>, mainLabel: "New session" }
               : entryView === "settings"
                 ? { title: null, mainLabel: "Settings", bareHead: true, side: settingsSide }
-                : { title: null, mainLabel: "Choose a session", overlayHead: true, headSlot: true },
+                : {
+                    title: null,
+                    mainLabel: entryView === "goals" ? "New goal" : "Choose a session",
+                    overlayHead: true,
+                    headSlot: true,
+                  },
             entryView === "home" ? (
-              <HomeView
-                walkers={homeWalkers}
-                cards={startCards}
-                lead={<HomeLead appUpdate={appUpdate} />}
-              >
-                <button type="button" className="start-deck" onClick={() => startMode("code")}>
-                  <span className="ph">Open a project to start a session</span>
-                  <span className="send" aria-hidden="true">
-                    <StudioIcon name="up" size={14} />
-                  </span>
-                </button>
-              </HomeView>
+              codeHome
             ) : entryView === "settings" ? (
               <SettingsScreen
                 initialTab={settingsTab}
@@ -3228,21 +3571,22 @@ function App(): React.ReactElement {
               />
             ) : entryView === "goals" ? (
               <Suspense fallback={null}>
-                <GoalPicker onChosen={onProjectChosen} />
+                <GoalSetup
+                  onChosen={() => {
+                    // The sidebar's goal list reloads to show the new goal.
+                    setHomeRefreshSignal((n) => n + 1);
+                    onProjectChosen();
+                  }}
+                />
               </Suspense>
-            ) : entryView === "chats" ? (
-              <ChatPicker onChosen={onProjectChosen} />
-            ) : entryView === "motion" ? (
-              <ChatPicker mode="motion" onChosen={onProjectChosen} />
             ) : (
-              <ProjectPicker
-                // A new start (no project asked for) is the project list,
-                // never the last project's sessions.
-                key={`${pickerProject ?? "projects"}:${pickerNonce}`}
-                initialProjectPath={pickerProject}
-                onChosen={onProjectChosen}
-                // Every window can return to the mode-neutral home screen.
-              />
+              pickerProject && (
+                <ProjectPicker
+                  key={`${pickerProject}:${pickerNonce}`}
+                  projectPath={pickerProject}
+                  onChosen={onProjectChosen}
+                />
+              )
             ),
           )}
           {showTraySettings && <SettingsModal onClose={closeTraySettings} />}
@@ -3276,24 +3620,17 @@ function App(): React.ReactElement {
     );
   }
 
-  // Picker reopened over an already-open workspace (Back, or a sidebar mode).
-  // Choosing a session resets and re-hydrates this window; closing it goes
-  // back to the session.
+  // The project list or New goal page over an already-open workspace (Back,
+  // or a rail mode). Choosing a session or creating a goal resets and
+  // re-hydrates this window; closing it goes back to the session.
   if (showPicker) {
-    const picking: StartMode =
-      pickerFor ??
-      (workspaceMode === "chat"
-        ? "chat"
-        : workspaceMode === "motion"
-          ? "motion"
-          : state?.goal
-            ? "goal"
-            : "code");
+    // Chat and Motion open fresh instead of listing, so only these two show here.
+    const picking: "code" | "goal" = pickerFor === "goal" ? "goal" : "code";
     // The open session keeps its mode until another is actually chosen here.
     const pickerProps = {
       onChosen: () =>
         showScreen(() => {
-          setWorkspaceMode(picking === "chat" ? "chat" : picking === "motion" ? "motion" : "code");
+          setWorkspaceMode("code");
           setShowPicker(false);
           setPickerFor(null);
           resetForChosenProject();
@@ -3303,21 +3640,32 @@ function App(): React.ReactElement {
       <>
         <div className={`app${windowFocused ? " window-focused" : ""}`}>
           {shellView(
-            { title: null, mainLabel: "Choose a session", overlayHead: true, headSlot: true },
-            picking === "chat" ? (
-              <ChatPicker initialAgent={state?.chatAgent ?? "general"} {...pickerProps} />
-            ) : picking === "motion" ? (
-              <ChatPicker mode="motion" {...pickerProps} />
-            ) : picking === "goal" ? (
+            picking === "code" && !pickerProject
+              ? { title: <span>New session</span>, mainLabel: "New session" }
+              : {
+                  title: null,
+                  mainLabel: picking === "goal" ? "New goal" : "Choose a session",
+                  overlayHead: true,
+                  headSlot: true,
+                },
+            picking === "goal" ? (
               <Suspense fallback={null}>
-                <GoalPicker {...pickerProps} />
+                <GoalSetup
+                  onChosen={() => {
+                    // The sidebar's goal list reloads to show the new goal.
+                    setHomeRefreshSignal((n) => n + 1);
+                    pickerProps.onChosen();
+                  }}
+                />
               </Suspense>
-            ) : (
+            ) : pickerProject ? (
               <ProjectPicker
-                key={`${pickerProject ?? "projects"}:${pickerNonce}`}
-                initialProjectPath={pickerProject}
+                key={`${pickerProject}:${pickerNonce}`}
+                projectPath={pickerProject}
                 {...pickerProps}
               />
+            ) : (
+              codeHome
             ),
           )}
           {showTraySettings && <SettingsModal onClose={closeTraySettings} />}
@@ -3374,12 +3722,8 @@ function App(): React.ReactElement {
     </>
   );
 
-  const backLabel =
-    workspaceMode === "chat"
-      ? "Back to chats"
-      : workspaceMode === "motion"
-        ? "Back to motion sessions"
-        : "Back to this project's sessions";
+  // Only code windows show the back key: chats, videos and goals are listed in the sidebar.
+  const backLabel = "Back to this project's sessions";
   const goBack = (): void => {
     const back = (): void => {
       // This project's sessions, by name: a picker opened without one is the
@@ -3425,23 +3769,37 @@ function App(): React.ReactElement {
                 onGoalPauseChange={state?.goal?.phase === "active" ? setGoalPaused : undefined}
                 xpChips={xpChips}
                 running={running}
-                dirtyCount={state?.gitDirtyFileCount ?? 0}
                 needsGitInit={needsGitInit}
                 onInitGit={() => setShowInitGit(true)}
-                commitCommand={commitCommand}
-                hasCommit={hasCommit}
-                onCommit={() =>
-                  submitText(
-                    `/${commitCommand}`,
-                    hasCommit ? "Committing\u2026" : "Setting up commits\u2026",
-                  )
+                shipKey={
+                  <ShipButton
+                    running={running}
+                    refreshKey={`${state?.gitBranch ?? ""}|${state?.gitDirtyFileCount ?? 0}`}
+                    project={state?.cwd ?? null}
+                    onShipped={(result) => {
+                      const { message, url } = shippedToast(result, state?.gitHubRepoUrl ?? null);
+                      toast(
+                        message,
+                        "success",
+                        undefined,
+                        url ? { label: "Open", onClick: () => void openUrl(url) } : undefined,
+                      );
+                    }}
+                    onAskAgent={askAgentFromGit}
+                    onShowChanges={() => setDeckPanel("git")}
+                  />
+                }
+                mapKey={
+                  canFeatureMap
+                    ? { open: mapShown, onToggle: mapShown ? closeMap : openMap, inPanel: mapShown }
+                    : undefined
                 }
                 liveKey={
                   canLivePreview
                     ? {
                         state: liveKeyState,
                         open: appPreview.open,
-                        onToggle: appPreview.toggle,
+                        onToggle: togglePreview,
                         onToolsHost: setPreviewToolsHost,
                         inPanel: previewShown,
                       }
@@ -3453,7 +3811,19 @@ function App(): React.ReactElement {
             overlayHead: true,
             ...(canLivePreview
               ? {
-                  aside: (
+                  aside: asideIsMap ? (
+                    <FeatureMapPanel
+                      map={featureMap}
+                      open={mapShown}
+                      project={folderName ?? "This project"}
+                      overlay={shell.asideOverlay}
+                      toolsHost={shell.layout === "open" ? null : previewToolsHost}
+                      mapKey={mapShown ? <MapKey open onToggle={closeMap} /> : null}
+                      running={running}
+                      fixAll={canFeatureMap ? fixAll : null}
+                      onClose={closeMap}
+                    />
+                  ) : (
                     <AppPreview
                       preview={appPreview}
                       project={folderName ?? "This project"}
@@ -3468,10 +3838,10 @@ function App(): React.ReactElement {
                       onPick={pickIntoComposer}
                     />
                   ),
-                  asideOpen: previewShown,
+                  asideOpen: previewShown || mapShown,
                   asideOverlay: shell.asideOverlay,
-                  asideWidth: appPreview.width,
-                  onAsideWidth: appPreview.setWidth,
+                  asideWidth: asideIsMap ? featureMap.width : appPreview.width,
+                  onAsideWidth: asideIsMap ? featureMap.setWidth : appPreview.setWidth,
                 }
               : {}),
           },
@@ -3530,7 +3900,15 @@ function App(): React.ReactElement {
                           </button>
                         </div>
                       ) : status === "ready" ? (
-                        <HomeView walkers={homeWalkers} cards={sessionCards} />
+                        <HomeView
+                          walkers={homeWalkers}
+                          cards={sessionCards}
+                          {...(workspaceMode === "chat"
+                            ? { phrases: CHAT_PHRASES, heading: "What's on your mind" }
+                            : workspaceMode === "motion"
+                              ? { phrases: MOTION_PHRASES, heading: "Let's make a video" }
+                              : {})}
+                        />
                       ) : emptyTranscriptStatus(status) ? (
                         <div className="line transcript-reveal" style={{ color: theme.textDim }}>
                           {`\u273b ${emptyTranscriptStatus(status)}`}
@@ -3538,7 +3916,7 @@ function App(): React.ReactElement {
                       ) : null)}
                     <PromptSendProvider value={sendKenRecommendedPrompt}>
                       <LiveTextContext.Provider value={liveText}>
-                        {visibleItems.flatMap((it) => {
+                        {mountedItems.flatMap((it) => {
                           const row = (
                             <TranscriptRow
                               key={it.id}
@@ -3550,6 +3928,9 @@ function App(): React.ReactElement {
                               planOutcome={
                                 it.kind === "plan" ? planOutcomeById.get(it.id) : undefined
                               }
+                              timeMarkerLong={timeMarkerById.get(it.id)?.long}
+                              timeMarkerShort={timeMarkerById.get(it.id)?.short}
+                              replyTime={finalReplyIds.has(it.id)}
                               errorActive={it.id === currentErrorId}
                               errorModelPicker={
                                 it.kind === "error" && it.id === currentErrorId ? (
@@ -3576,7 +3957,6 @@ function App(): React.ReactElement {
                                         ? "Switch provider"
                                         : "Choose model"
                                     }
-                                    color={theme.primary}
                                   />
                                 ) : undefined
                               }
@@ -3586,6 +3966,14 @@ function App(): React.ReactElement {
                               onAskAnswer={answerAsk}
                               onAskType={typeAskInstead}
                               shellActions={shellActions}
+                              {...(it.kind === "pr_card"
+                                ? {
+                                    prAnswer: prAnswerById.get(it.id),
+                                    running,
+                                    onPrShip: shipPr,
+                                    onPrRequestChanges: requestPrChanges,
+                                  }
+                                : {})}
                             />
                           );
                           // Zero-height landing spot for "You have new chats". A flat
@@ -3627,13 +4015,7 @@ function App(): React.ReactElement {
               {/* Sub-agents walk on top of the pinned region as critters; the lane
           opens (pushing the chat up) only while one is out. */}
               <AsciiLane groups={critterGroups} />
-              <div ref={liveRegionRef} className="liveregion">
-                {/* Motion's starting points sit just above the deck and go away once
-            the conversation has its first message. */}
-                {workspaceMode === "motion" && hydrated && items.length === 0 && !running && (
-                  <MotionStarters onPick={fillComposer} />
-                )}
-              </div>
+              <div ref={liveRegionRef} className="liveregion"></div>
 
               <Deck
                 state={state}
@@ -3856,6 +4238,7 @@ function App(): React.ReactElement {
                         : undefined
                     }
                     livePreviewRunning={livePreview.status?.running ?? false}
+                    onOpenFeatureMap={canFeatureMap ? closeDeckThen(openMap) : undefined}
                     hasHealth={projectHealth !== null}
                     onOpenHealth={() => setDeckPanel("health")}
                     onOpenRadio={() => setDeckPanel("radio")}
@@ -3892,6 +4275,9 @@ function App(): React.ReactElement {
                       thinkingAccumMs={thinkingAccumMs}
                       planTotal={workspaceMode !== "code" ? 0 : planTotal}
                       planDone={workspaceMode !== "code" ? 0 : Math.min(planDone.size, planTotal)}
+                      fixes={fixesBadge}
+                      fixesOpen={fixesOpen}
+                      onOpenFixes={() => setFixesOpen(true)}
                     />
                   )
                 }
@@ -3968,6 +4354,33 @@ function App(): React.ReactElement {
                 }
               />
             </div>
+            {fixesOpen && fixesBadge && fixAll.state && (
+              <FixesPanel
+                state={fixAll.state}
+                onControl={fixAll.control}
+                onClose={() => setFixesOpen(false)}
+                // Not from the run's own folder: this window already shows it.
+                onOpen={
+                  fixAll.state.worktree && fixAll.state.worktree !== state?.cwd
+                    ? (cwd, sessionPath) => void moveToWorktree(cwd, sessionPath)
+                    : undefined
+                }
+              />
+            )}
+            {/* Covers the chat panel only: the sidebar and preview stay in reach. */}
+            {workspaceMode === "code" && (planReview ?? closingPlan) !== null && (
+              <PlanReviewModal
+                key={planReviewAttempt}
+                content={planReview ?? closingPlan ?? ""}
+                // Autopilot Ken reviews submitted plans himself; the indicator tells
+                // the user, but manual Accept/Reject stays live and always wins.
+                kenReviewing={autopilotReviewing}
+                onAccept={() => decidePlan(() => void acceptPlan())}
+                onFeedback={(feedback) => decidePlan(() => sendPlanFeedback(feedback))}
+                onReject={() => decidePlan(rejectPlan)}
+                onDone={() => setClosingPlan(null)}
+              />
+            )}
           </>,
         )}
 
@@ -3999,20 +4412,6 @@ function App(): React.ReactElement {
         {/* Always mounted: an MCP server can ask for input at any moment, in any
           workspace mode, and its tool call stays blocked until we answer. */}
         <McpElicitModal />
-
-        {workspaceMode === "code" && (planReview ?? closingPlan) !== null && (
-          <PlanReviewModal
-            key={planReviewAttempt}
-            content={planReview ?? closingPlan ?? ""}
-            // Autopilot Ken reviews submitted plans himself; the indicator tells
-            // the user, but manual Accept/Reject stays live and always wins.
-            kenReviewing={autopilotReviewing}
-            onAccept={() => decidePlan(() => void acceptPlan())}
-            onFeedback={(feedback) => decidePlan(() => sendPlanFeedback(feedback))}
-            onReject={() => decidePlan(rejectPlan)}
-            onDone={() => setClosingPlan(null)}
-          />
-        )}
 
         {/* Settings reached from the menu-bar tray. Rendered in every view branch
           (Home, picker, workspace) because the tray targets a WINDOW and can't

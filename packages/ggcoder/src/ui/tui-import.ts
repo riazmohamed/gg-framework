@@ -1,9 +1,12 @@
 import os from "node:os";
 import path from "node:path";
 import type { Provider } from "@abukhaled/gg-ai";
-import { describeDropped, importForeignSession } from "../core/foreign-session-import.js";
-import { SessionManager } from "../core/session-manager.js";
-import type { SlashCommand } from "../core/slash-commands.js";
+import {
+  describeDropped,
+  importForeignSession,
+} from "@abukhaled/gg-engine/internal/core/foreign-session-import.js";
+import { SessionManager } from "@abukhaled/gg-engine/internal/core/session-manager.js";
+import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
 
 const FORMAT_LABEL = { claude: "Claude Code", codex: "Codex", cursor: "Cursor" } as const;
 

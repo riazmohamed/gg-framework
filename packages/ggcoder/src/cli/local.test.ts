@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LocalEndpointError } from "../core/local-endpoint-store.js";
+import { LocalEndpointError } from "@abukhaled/gg-engine/internal/core/local-endpoint-store.js";
 import { formatLocalState, parseLocalAddArgs } from "./local.js";
 
 describe("ogcoder local", () => {

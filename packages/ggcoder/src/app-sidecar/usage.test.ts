@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as GgCore from "@abukhaled/gg-core";
-import type { AuthStorage } from "../core/auth-storage.js";
+import type { AuthStorage } from "@abukhaled/gg-core";
 import { createUsageService } from "./usage.js";
 
 const core = vi.hoisted(() => ({ readClaudeCodeUsage: vi.fn(), fetchSubscriptionUsage: vi.fn() }));

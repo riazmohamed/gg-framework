@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GitHubCI } from "../utils/github-ci.js";
+import type { GitHubCI } from "@abukhaled/gg-engine/internal/utils/github-ci.js";
 import { doesFooterFitOnOneLine } from "./components/Footer.js";
 import { CI_SUCCESS_VISIBLE_MS, formatRepoStatus } from "./repo-status.js";
 

@@ -7,6 +7,8 @@
       "@abukhaled/gg-ai",
       "@abukhaled/gg-agent",
       "@abukhaled/gg-core",
+      "@abukhaled/gg-engine",
+      "@abukhaled/gg-protocol",
       "@abukhaled/ogcoder"
     ]
   ],

@@ -1,9 +1,21 @@
-import { readChecklistSnapshot, type ChecklistSnapshot } from "../core/checklist-snapshot.js";
-import type { ChecklistStatus } from "../core/checklist-store.js";
-import { createProjectHealthScanner, type ProjectHealthScan } from "../core/project-health-scan.js";
-import { scoreProjectHealth, type ProjectHealth } from "../core/project-health-score.js";
-import type { SlashCommand } from "../core/slash-commands.js";
-import { getCurrentGitHubCI, type GitHubCI } from "../utils/github-ci.js";
+import {
+  readChecklistSnapshot,
+  type ChecklistSnapshot,
+} from "@abukhaled/gg-engine/internal/core/checklist-snapshot.js";
+import type { ChecklistStatus } from "@abukhaled/gg-engine/internal/core/checklist-store.js";
+import {
+  createProjectHealthScanner,
+  type ProjectHealthScan,
+} from "@abukhaled/gg-engine/internal/core/project-health-scan.js";
+import {
+  scoreProjectHealth,
+  type ProjectHealth,
+} from "@abukhaled/gg-engine/internal/core/project-health-score.js";
+import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
+import {
+  getCurrentGitHubCI,
+  type GitHubCI,
+} from "@abukhaled/gg-engine/internal/utils/github-ci.js";
 
 /**
  * Show a prompt in the transcript as `display` and send `prompt` to the agent.

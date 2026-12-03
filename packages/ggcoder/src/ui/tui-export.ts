@@ -6,8 +6,8 @@ import {
   defaultExportFilename,
   sessionToMarkdown,
   type ToolDetail,
-} from "../core/session-export.js";
-import type { SlashCommand } from "../core/slash-commands.js";
+} from "@abukhaled/gg-engine/internal/core/session-export.js";
+import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
 
 export interface ExportArgs {
   file?: string;

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { getGitDirtyFileCount } from "../../utils/git.js";
+import { getGitDirtyFileCount } from "@abukhaled/gg-engine/internal/utils/git.js";
 import {
   getGitHubOpenCounts,
   getGitHubRepoSlug,
   type GitHubOpenCounts,
-} from "../../utils/github.js";
-import { startGitHubCIPoll, type GitHubCI } from "../../utils/github-ci.js";
+} from "@abukhaled/gg-engine/internal/utils/github.js";
+import { startGitHubCIPoll, type GitHubCI } from "@abukhaled/gg-engine/internal/utils/github-ci.js";
 import { startIntervalPoll } from "../../utils/shared-poll.js";
 import { CI_SUCCESS_VISIBLE_MS, formatRepoStatus, type RepoStatus } from "../repo-status.js";
 

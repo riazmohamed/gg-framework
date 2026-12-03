@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 import { useTheme } from "../theme/theme.js";
-import type { TaskRecord } from "../../core/tasks-store.js";
+import type { TaskRecord } from "@abukhaled/gg-engine/internal/core/tasks-store.js";
 
 interface TaskPickerMenuProps {
   tasks: readonly TaskRecord[];

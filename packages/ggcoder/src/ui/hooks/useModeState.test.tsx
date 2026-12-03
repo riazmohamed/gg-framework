@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { AgentTool } from "@abukhaled/gg-agent";
 import type { Message, Provider, ThinkingLevel } from "@abukhaled/gg-ai";
-import type { LanguageId } from "../../core/language-detector.js";
+import type { LanguageId } from "@abukhaled/gg-engine/internal/core/language-detector.js";
 import { useModeState } from "./useModeState.js";
 
 const spawnTool: AgentTool = {

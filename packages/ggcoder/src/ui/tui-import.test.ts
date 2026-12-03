@@ -3,11 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { SessionManager } from "../core/session-manager.js";
+import { SessionManager } from "@abukhaled/gg-engine/internal/core/session-manager.js";
 import { createImportCommand } from "./tui-import.js";
 import { loadSessionRows } from "./sessions.js";
 
-const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "../core/__fixtures__");
+const fixtures = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../gg-engine/src/core/__fixtures__",
+);
 const ctx = {} as never;
 
 async function setup(cwd = "/Users/dev/widgets") {

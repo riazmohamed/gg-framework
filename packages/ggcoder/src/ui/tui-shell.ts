@@ -6,7 +6,7 @@ import {
   type ShellRunnerOptions,
 } from "../app-sidecar/shell-runs.js";
 import { recordShellCommand } from "../app-sidecar/shell-suggestions.js";
-import { buildUserShellContextText } from "../core/user-shell-context.js";
+import { buildUserShellContextText } from "@abukhaled/gg-engine/internal/core/user-shell-context.js";
 
 /**
  * `!cmd` in the terminal: the TUI twin of the desktop app's terminal commands.

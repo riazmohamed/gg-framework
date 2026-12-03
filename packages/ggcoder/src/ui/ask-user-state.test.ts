@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AskQuestion } from "../core/ask-user.js";
+import type { AskQuestion } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 import { createAskPickerState, reduceAskPicker, type AskPickerKey } from "./ask-user-state.js";
 import { createTuiAskUserHost } from "./ask-user-host.js";
 

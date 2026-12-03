@@ -1,13 +1,22 @@
 import type http from "node:http";
-import { getModel } from "../core/model-registry.js";
-import { goalNeedsKickoff, goalPhase, goalWasInterrupted } from "../core/goals-store.js";
-import { goalRunningElsewhere } from "../core/goal-run-marker.js";
+import { getModel, getSupportedThinkingLevels } from "@abukhaled/gg-core";
+import {
+  goalNeedsKickoff,
+  goalPhase,
+  goalWasInterrupted,
+} from "@abukhaled/gg-engine/internal/core/goals-store.js";
+import { goalRunningElsewhere } from "@abukhaled/gg-engine/internal/core/goal-run-marker.js";
 import { goalCritterPick } from "../goals-agent/goals-agent.js";
-import { getSupportedThinkingLevels } from "../core/thinking-level.js";
-import { inboxDir, isInboxId, listInbox, removeInboxItem } from "../core/app-inbox.js";
-import { json, readBody } from "./http.js";
+import { json } from "./http.js";
 import type { SseClient } from "./session-types.js";
 import type { SessionRouteContext } from "./route-context.js";
+import {
+  inboxDir,
+  isInboxId,
+  listInbox,
+  removeInboxItem,
+} from "@abukhaled/gg-engine/internal/core/app-inbox.js";
+import { readBody } from "./http.js";
 
 /**
  * The app needs to know a code window is a goal (title, back navigation,
@@ -46,6 +55,7 @@ export function resumeExtras(ctx: SessionRouteContext) {
   return {
     contextTokens: ctx.session.getContextUsage().used,
     planProgress: ctx.planProgressPayload(),
+    runProgress: ctx.runProgress(),
     queued: { count: ctx.session.getQueuedCount(), messages: ctx.session.listQueuedMessages() },
   };
 }

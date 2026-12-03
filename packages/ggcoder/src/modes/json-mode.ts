@@ -1,10 +1,13 @@
 import type { Provider, ThinkingLevel } from "@abukhaled/gg-ai";
-import { AgentSession } from "../core/agent-session.js";
+import { AgentSession } from "@abukhaled/gg-engine/internal/core/agent-session.js";
 import { isAbortError } from "@abukhaled/gg-agent";
 import { formatUserError } from "../utils/error-handler.js";
-import { closeLogger } from "../core/logger.js";
-import { promptSubAgent, SUB_AGENT_MAX_TURN_EXTENSIONS } from "../tools/subagent-shared.js";
-import { cleanupToolOutputs } from "../tools/overflow.js";
+import { closeLogger } from "@abukhaled/gg-core";
+import {
+  promptSubAgent,
+  SUB_AGENT_MAX_TURN_EXTENSIONS,
+} from "@abukhaled/gg-engine/internal/tools/subagent-shared.js";
+import { cleanupToolOutputs } from "@abukhaled/gg-engine/internal/tools/overflow.js";
 
 export interface JsonModeOptions {
   message: string;
