@@ -541,12 +541,18 @@ describe("model registry context windows", () => {
       maxThinkingLevel: "max",
     });
     expect(getModelsForProvider("minimax").map((model) => model.id)).toEqual([
+      "MiniMax-M4",
       "MiniMax-H3",
       "MiniMax-M3.1-Flash",
       "MiniMax-M3",
     ]);
     expect(getContextWindow("MiniMax-M3", { provider: "minimax" })).toBe(1_000_000);
     expect(getContextWindow("MiniMax-H3", { provider: "minimax" })).toBe(1_000_000);
+    expect(getModel("MiniMax-M4")).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutputTokens: 262_144,
+      maxThinkingLevel: "max",
+    });
   });
 
   it("every other provider defaults to a single-entry [provider] auth-storage key", () => {

@@ -50,7 +50,7 @@ const MOONSHOT_K3_THINKING_LEVELS: readonly ThinkingLevel[] = ["low", "high", "m
 // end-to-end on one hard reasoning prompt: low 0.8K reasoning chars / 15s,
 // high 3.2K / 28s, max 24.9K / 129s.
 const GLM_THINKING_LEVELS: readonly ThinkingLevel[] = ["low", "medium", "high", "xhigh", "max"];
-// MiniMax M3.1 Flash: output_config.effort accepts low/medium/high/xhigh/max
+// MiniMax M4 and M3.1 Flash: output_config.effort accepts low/medium/high/xhigh/max
 // (platform.minimax.io Anthropic API docs); M3 has only on/off thinking.
 const MINIMAX_EFFORT_THINKING_LEVELS: readonly ThinkingLevel[] = [
   "low",
@@ -90,7 +90,7 @@ function isGlmModel(provider: Provider): boolean {
 }
 
 function isMiniMaxEffortModel(provider: Provider, model: string): boolean {
-  return provider === "minimax" && model.startsWith("MiniMax-M3.1");
+  return provider === "minimax" && /^MiniMax-(?:M3\.1|M4)/.test(model);
 }
 
 function isAnthropicXhighModel(provider: Provider, model: string): boolean {

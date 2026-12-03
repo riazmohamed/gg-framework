@@ -777,6 +777,23 @@ export const MODELS: ModelInfo[] = [
   },
   // ── MiniMax ───────────────────────────────────────────────
   {
+    // Flagship, released 2026-12-03. Verified live on a Build M Plan key
+    // (2026-12-04): served, max_tokens capped at 262_144 ("does not support max
+    // tokens > 262144 (2013)"), and the same always-on adaptive thinking with a
+    // low→max output_config.effort ladder as M3.1 Flash.
+    id: "MiniMax-M4",
+    name: "MiniMax M4",
+    provider: "minimax",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 262_144,
+    supportsThinking: true,
+    supportsImages: true,
+    supportsVideo: true,
+    maxVideoBytes: 50 * 1024 * 1024,
+    costTier: "medium",
+    maxThinkingLevel: "max",
+  },
+  {
     id: "MiniMax-H3",
     name: "MiniMax H3",
     provider: "minimax",

@@ -326,6 +326,17 @@ describe("local models", () => {
 });
 
 describe("MiniMax thinking levels", () => {
+  it("gives MiniMax M4 the same low→max effort ladder as M3.1 Flash", () => {
+    expect(getSupportedThinkingLevels("minimax", "MiniMax-M4")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(getNextThinkingLevel("minimax", "MiniMax-M4", "high")).toBe("xhigh");
+  });
+
   it("offers M3.1 Flash's full low→max effort ladder and cycles through it", () => {
     expect(getSupportedThinkingLevels("minimax", "MiniMax-M3.1-Flash")).toEqual([
       "low",

@@ -915,13 +915,15 @@ describe("OpenAI transform", () => {
 });
 
 describe("toAnthropicThinking", () => {
-  it("sends MiniMax M3.1 Flash adaptive thinking with its effort, never Anthropic's display", () => {
-    for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
-      expect(toAnthropicThinking(level, MAX_TOKENS, "MiniMax-M3.1-Flash")).toEqual({
-        thinking: { type: "adaptive" },
-        maxTokens: MAX_TOKENS,
-        outputConfig: { effort: level },
-      });
+  it("sends MiniMax M3.1 Flash and M4 adaptive thinking with their effort, never Anthropic's display", () => {
+    for (const model of ["MiniMax-M3.1-Flash", "MiniMax-M4"]) {
+      for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
+        expect(toAnthropicThinking(level, MAX_TOKENS, model)).toEqual({
+          thinking: { type: "adaptive" },
+          maxTokens: MAX_TOKENS,
+          outputConfig: { effort: level },
+        });
+      }
     }
   });
 

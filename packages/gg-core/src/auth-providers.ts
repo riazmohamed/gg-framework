@@ -204,7 +204,7 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
   {
     value: "minimax",
     label: "MiniMax",
-    description: "MiniMax H3, M3.1 Flash, M3",
+    description: "MiniMax M4, H3, M3.1 Flash, M3",
     methods: ["apikey"],
     apiKeyLabel: "MiniMax",
     methodDetails: apiKeyDetails(

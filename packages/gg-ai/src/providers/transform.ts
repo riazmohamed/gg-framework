@@ -1328,7 +1328,7 @@ export function toAnthropicThinking(
   maxTokens: number;
   outputConfig?: { effort: string };
 } {
-  if (model.startsWith("MiniMax-M3.1")) {
+  if (/^MiniMax-(?:M3\.1|M4)/.test(model)) {
     // MiniMax's own wire shape: adaptive thinking (it rejects `disabled`) with
     // low/medium/high/xhigh/max effort. No `display` — that's Anthropic-only.
     return {
