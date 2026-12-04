@@ -464,7 +464,7 @@ function main(): void {
     if (p === "gemini") return "gemini-3.1-flash-lite";
     if (p === "glm") return "glm-5.4";
     if (p === "moonshot") return "kimi-k3";
-    if (p === "minimax") return "MiniMax-M3.1-Flash";
+    if (p === "minimax") return "MiniMax-M4";
     if (p === "deepseek") return "deepseek-v4-pro";
     if (p === "huggingface") return "moonshotai/Kimi-K2.7-Code";
     if (p === "opencode") return "opencode/kimi-k3";
@@ -1198,7 +1198,7 @@ async function runSessions(): Promise<void> {
     if (p === "gemini") return "gemini-3.1-flash-lite";
     if (p === "glm") return "glm-5.4";
     if (p === "moonshot") return "kimi-k3";
-    if (p === "minimax") return "MiniMax-M3.1-Flash";
+    if (p === "minimax") return "MiniMax-M4";
     if (p === "deepseek") return "deepseek-v4-pro";
     if (p === "huggingface") return "moonshotai/Kimi-K2.7-Code";
     if (p === "opencode") return "opencode/kimi-k3";

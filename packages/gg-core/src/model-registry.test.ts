@@ -557,10 +557,10 @@ describe("model registry context windows", () => {
     }
   });
 
-  it("defaults MiniMax to M3.1 Flash, the model plan keys cover, and keeps M3", () => {
+  it("defaults MiniMax to M4 on this branch and keeps H3, M3.1 Flash and M3 pickable", () => {
     expect(getDefaultModel("minimax")).toMatchObject({
-      id: "MiniMax-M3.1-Flash",
-      name: "MiniMax M3.1 Flash",
+      id: "MiniMax-M4",
+      name: "MiniMax M4",
       provider: "minimax",
       contextWindow: 1_000_000,
       supportsImages: true,

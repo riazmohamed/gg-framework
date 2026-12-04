@@ -1370,7 +1370,8 @@ const DEFAULT_MODEL_IDS: Partial<Record<Provider, string>> = {
   gemini: "gemini-3.1-flash-lite",
   glm: "glm-5.4",
   moonshot: "kimi-k3",
-  minimax: "MiniMax-M3.1-Flash",
+  // @abukhaled: M4 is the default on this branch (Build M Plan); H3, M3.1 Flash and M3 stay pickable.
+  minimax: "MiniMax-M4",
   deepseek: "deepseek-v4-pro",
   huggingface: "moonshotai/Kimi-K2.7-Code",
   opencode: "opencode/kimi-k3",
