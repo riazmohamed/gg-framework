@@ -141,6 +141,29 @@ repeating interval: `/schedule <prompt> | <every> [| <times>]`. Segments are res
 prompt very often contains a pipe (`ps aux | grep node`), and splitting on the first bar would
 silently truncate the prompt to `ps aux`.
 
+### Session sidebar: which projects and sessions show (@abukhaled branch, 2026-12-06)
+
+The Studio sidebar (`useWindowSessions.ts`, `SessionSidebar.tsx`, on 0.139+ also `sidebar-now.ts`)
+reads the same `~/.gg/sessions` store for every origin: a session started in the app, the `ogcoder`
+CLI or pew2 (`ogcoder acp`) is listed the same way. Two branch-only rules decide what shows:
+
+- **Projects.** `sidebarProjectList` lists up to `SIDEBAR_PROJECTS` (12) projects, plus every pinned
+  one. Folder-only projects (found under the projects root, no sessions, ranked by folder mtime)
+  stay in the picker but never take a sidebar slot unless pinned. Upstream's 8-slot cap let them
+  push out projects worked on from OG Coder and pew2 ("projects from pew/ogcoder are missing").
+- **Autopilot group.** A `RecentSession` is `automated` when it is a headless Claude Code run
+  (`entrypoint: "sdk-cli"` in the transcript, `isHeadlessClaudeTranscript`: every Teams/email
+  autopilot run, while an interactive session records `"cli"`) or lives in a Fix all worktree
+  (`gg-fix-all-YYYYMMDD-HHMM[-n]`, `isFixAllWorktree`). The sidebar lists a project's own sessions
+  first, then a folded "Autopilot · N" row (open state per project in localStorage
+  `gg-sidebar-autopilot-open`). Automated rows get their own share of the per-project limit, never
+  take a recent slot (`arrangeSidebar` sends them to `older`), and a row open in a window or still
+  working stays with the project's own (`splitAutomated`).
+
+The installed app is built from og-mac, which carries both (0d96aa76, d77327e4; first shipped in
+GG Coder 0.139.202). A fix to the installed app must land on og-mac too, or the next auto-update
+drops it.
+
 ### Workspace persistence (window arrangement)
 
 `~/.gg/gg-app-workspace.json` (owned by Rust: `settings.rs` for the snapshot, `state.rs` for the debounce, `daemon.rs` for restore) records every open window in label
