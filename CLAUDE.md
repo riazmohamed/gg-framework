@@ -160,6 +160,12 @@ CLI or pew2 (`ogcoder acp`) is listed the same way. Two branch-only rules decide
   take a recent slot (`arrangeSidebar` sends them to `older`), and a row open in a window or still
   working stays with the project's own (`splitAutomated`).
 
+**Window brand (og-mac only so far).** In Code mode the pixel brand in the window's title row
+(`PixelBrand` in `AppShell.tsx`, gg-app 0.139+) reads **Rinaztec** (`CODE_BRAND`), not "GG Coder";
+Chat, Motion and Goals keep their names. The pixel font gained a `Z` for it. This branch's gg-app
+predates `PixelBrand`: carry og-mac's d924b3e0 over at the next sync, with `AppShell.test.tsx`
+expecting "Rinaztec".
+
 The installed app is built from og-mac, which carries both (0d96aa76, d77327e4; first shipped in
 GG Coder 0.139.202). A fix to the installed app must land on og-mac too, or the next auto-update
 drops it.
