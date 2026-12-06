@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as ConfigModule from "../config.js";
 import { encodeCwd } from "./encode-cwd.js";
-import { discoverProjects, isAbsoluteCwd, listRecentSessions } from "./project-discovery.js";
+import {
+  discoverProjects,
+  isAbsoluteCwd,
+  isFixAllWorktree,
+  isHeadlessClaudeTranscript,
+  listRecentSessions,
+} from "./project-discovery.js";
 import { SessionManager } from "./session-manager.js";
 import { archiveColdSession, archiveSessionPath } from "./session-storage.js";
 
@@ -403,6 +409,43 @@ describe("discoverProjects (ggcoder store)", () => {
     expect(chat).toHaveLength(1);
     expect(coder[0]?.path.startsWith(state.sessionsDir)).toBe(true);
     expect(chat[0]?.path.startsWith(chatSessionsDir)).toBe(true);
+  });
+
+  it("marks sessions from a Fix all worktree as automated, and no others", async () => {
+    const projectPath = path.join(tmp, "projects", "with-fixes");
+    const worktrees = path.join(tmp, ".gg", "worktrees", "with-fixes-1234abcd");
+    const fixAll = path.join(worktrees, "gg-fix-all-20261206-1127");
+    const branch = path.join(worktrees, "my-feature");
+    await fs.mkdir(projectPath, { recursive: true });
+    await writeSession(path.join(state.sessionsDir, encodeCwd(projectPath)), projectPath);
+    await writeSessionRecords(fixAll, "fix.jsonl", {
+      id: "44444444-4444-4444-4444-444444444444",
+      timestamp: new Date().toISOString(),
+      records: [{ type: "message", message: { role: "user", content: "fix it" } }],
+    });
+    await writeSessionRecords(branch, "branch.jsonl", {
+      id: "55555555-5555-5555-5555-555555555555",
+      timestamp: new Date().toISOString(),
+      records: [{ type: "message", message: { role: "user", content: "mine" } }],
+    });
+
+    const rows = await listRecentSessions(projectPath, 10, state.sessionsDir, [fixAll, branch]);
+    const byPreview = new Map(rows.map((r) => [r.preview, r.automated === true]));
+    expect(byPreview.get("fix it")).toBe(true);
+    expect(byPreview.get("mine")).toBe(false);
+    expect(byPreview.get("hi")).toBe(false);
+  });
+
+  it("recognises Fix all worktrees and headless Claude Code transcripts", () => {
+    expect(isFixAllWorktree("/x/.gg/worktrees/app-1/gg-fix-all-20261206-1124")).toBe(true);
+    expect(isFixAllWorktree("/x/.gg/worktrees/app-1/gg-fix-all-20261206-1124-2")).toBe(true);
+    expect(isFixAllWorktree("/x/.gg/worktrees/app-1/gg-fix-all-notes")).toBe(false);
+    expect(isFixAllWorktree("/x/projects/app")).toBe(false);
+    expect(isHeadlessClaudeTranscript('{"type":"user","entrypoint":"sdk-cli","cwd":"/a"}')).toBe(
+      true,
+    );
+    expect(isHeadlessClaudeTranscript('{"type":"user","entrypoint":"cli","cwd":"/a"}')).toBe(false);
+    expect(isHeadlessClaudeTranscript('{"type":"user","cwd":"/a"}')).toBe(false);
   });
 
   it("skips compaction summaries and autopilot injections when choosing a preview", async () => {

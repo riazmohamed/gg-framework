@@ -454,6 +454,10 @@
 .srow-more {
   font-size: var(--fs-base);
 }
+/* Autopilot's and Fix all's runs: folded under the project's own, set in a step. */
+.srow-autopilot-list .srow {
+  padding-left: calc(var(--space-12) + var(--space-4));
+}
 /* Working, waiting on you, or finished since you last looked: bright until opened. */
 .srow:is([data-state="run"], [data-state="ask"], [data-unread]) {
   color: var(--bright);

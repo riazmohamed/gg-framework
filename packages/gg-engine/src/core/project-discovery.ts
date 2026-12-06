@@ -732,6 +732,23 @@ export function formatRelativeTime(ms: number): string {
 // ── Recent sessions (ggcoder) ──────────────────────────────
 
 /**
+ * A Fix all run's worktree (branch `gg/fix-all-YYYYMMDD-HHMM[-n]`, folder
+ * `gg-fix-all-…`): its sessions are the run's own, not the user's.
+ */
+export function isFixAllWorktree(dir: string): boolean {
+  return /^gg-fix-all-\d{8}-\d{4}(?:-\d+)?$/.test(path.basename(path.resolve(dir)));
+}
+
+/**
+ * A Claude Code transcript started headless (`claude -p`): Claude Code records
+ * `"entrypoint":"sdk-cli"` on its lines, and `"cli"` for an interactive session.
+ */
+export function isHeadlessClaudeTranscript(text: string): boolean {
+  const match = /"entrypoint"\s*:\s*"([^"]*)"/.exec(text);
+  return match?.[1] === "sdk-cli";
+}
+
+/**
  * List the most recent ggcoder conversations for a project cwd. Compaction
  * checkpoints share a conversation id, so only the newest resumable checkpoint
  * is shown. Legacy labels win; otherwise the first real user prompt is used.
@@ -743,8 +760,15 @@ export async function listRecentSessions(
   /** More folders whose conversations belong to this project (its worktrees). */
   extraCwds: readonly string[] = [],
 ): Promise<RecentSession[]> {
-  const dirs = [cwd, ...extraCwds].map((dir) => path.join(sessionsDir, encodeCwd(dir)));
-  const files = (await Promise.all(dirs.map((dir) => collectGgcoderSessionFiles(dir, 1)))).flat();
+  const files = (
+    await Promise.all(
+      [cwd, ...extraCwds].map(async (dir) => {
+        const automated = dir !== cwd && isFixAllWorktree(dir);
+        const found = await collectGgcoderSessionFiles(path.join(sessionsDir, encodeCwd(dir)), 1);
+        return found.map((f) => ({ ...f, automated }));
+      }),
+    )
+  ).flat();
   if (files.length === 0) return [];
   files.sort((a, b) => b.mtime - a.mtime);
 
@@ -768,7 +792,7 @@ export async function listRecentSessions(
     if (parsed.messageCount === 0 && parsed.conversationId === parsed.id) continue;
     if (seenConversationIds.has(parsed.conversationId)) continue;
     seenConversationIds.add(parsed.conversationId);
-    kept.push(parsed);
+    kept.push(f.automated ? { ...parsed, automated: true } : parsed);
   }
   return kept
     .sort((x, y) => y.lastActiveMs - x.lastActiveMs)
@@ -890,6 +914,7 @@ async function readForeignSessionSummary(
       preview: parsed.preview ?? "(no prompt)",
       messageCount: parsed.messages.length,
       source,
+      ...(source === "claude-code" && isHeadlessClaudeTranscript(text) ? { automated: true } : {}),
     };
   } catch {
     // An unreadable transcript is skipped, never surfaced as a broken row.

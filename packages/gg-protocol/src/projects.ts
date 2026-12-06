@@ -36,4 +36,10 @@ export interface RecentSession {
    * Absent when it has never run.
    */
   lastRun?: "completed" | "failed" | "aborted" | "unverified" | "unfinished";
+  /**
+   * Work nobody sat in on: a headless Claude Code run (`claude -p`, such as the
+   * Teams/email autopilot) or a session in a Fix all worktree. The sidebar
+   * lists these apart from the project's own sessions.
+   */
+  automated?: boolean;
 }

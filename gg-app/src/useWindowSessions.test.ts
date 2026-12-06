@@ -576,6 +576,44 @@ describe("useBackgroundSessions handoff", () => {
   });
 });
 
+describe("autopilot rows", () => {
+  it("fold away, but an open or working one stays with the project's own", async () => {
+    const { splitAutomated } = await import("./useWindowSessions");
+    const row = (key: string, extra: Partial<SidebarSession> = {}): SidebarSession => ({
+      key,
+      title: key,
+      path: `/s/${key}.jsonl`,
+      status: "ok",
+      windowLabel: null,
+      here: false,
+      mode: "code",
+      when: "1h",
+      ...extra,
+    });
+    const { own, auto } = splitAutomated([
+      row("mine"),
+      row("teams-run", { automated: true }),
+      row("fix-open", { automated: true, windowLabel: "main" }),
+      row("fix-working", { automated: true, status: "run" }),
+    ]);
+    expect(own.map((s) => s.key)).toEqual(["mine", "fix-open", "fix-working"]);
+    expect(auto.map((s) => s.key)).toEqual(["teams-run"]);
+  });
+
+  it("get their own share of rows, so they never push the project's own sessions out", () => {
+    const p = project("busy");
+    const auto = Array.from({ length: SIDEBAR_SESSIONS + 3 }, (_, i) => ({
+      ...session("busy", `a${i}`),
+      automated: true,
+    }));
+    const mine = [session("busy", "mine")];
+    const [listed] = mergeSidebar([p], new Map([[p.path, [...auto, ...mine]]]), [], "main");
+    const own = listed!.sessions.filter((s) => !s.automated);
+    expect(own.map((s) => s.title)).toEqual(["Session mine"]);
+    expect(listed!.sessions.filter((s) => s.automated)).toHaveLength(SIDEBAR_SESSIONS);
+  });
+});
+
 describe("sidebarProjectList", () => {
   it("skips folder-only projects unless pinned, so worked-in projects keep their slots", async () => {
     const { sidebarProjectList, SIDEBAR_PROJECTS } = await import("./useWindowSessions");

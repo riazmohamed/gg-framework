@@ -36,7 +36,13 @@ import { projectCritter } from "./critter-silhouette";
 import { StatusGlyph, STATUS_WORD } from "./StatusGlyph";
 import { useUnreadSessions } from "./session-unread";
 import { StudioIcon } from "./studio-icons";
-import type { ModeRow, SidebarProject, SidebarSession, SidebarView } from "./useWindowSessions";
+import {
+  splitAutomated,
+  type ModeRow,
+  type SidebarProject,
+  type SidebarSession,
+  type SidebarView,
+} from "./useWindowSessions";
 import { RowsSkeleton } from "./Skeleton";
 import { workspaceProductName } from "./agent";
 import { usePinDrag, type PinHandleProps, type PinItemProps } from "./usePinDrag";
@@ -153,6 +159,8 @@ function SessionRow({
 const FOLDED_KEY = "gg-sidebar-folded";
 /** Sidebar sections (Pinned, Projects) folded shut. */
 const FOLDED_SECTIONS_KEY = "gg-sidebar-folded-sections";
+/** Projects whose Autopilot group is open (it starts folded). */
+const AUTOPILOT_OPEN_KEY = "gg-sidebar-autopilot-open";
 
 function readFolded(key: string): Set<string> {
   try {
@@ -330,6 +338,7 @@ export function SessionSidebar({
   const { folded, toggle } = useFolded(FOLDED_KEY);
   const depths = useSidebarDepths();
   const sections = useFolded(FOLDED_SECTIONS_KEY);
+  const autopilotOpen = useFolded(AUTOPILOT_OPEN_KEY);
   const ctx = useContextMenu();
   const marks = useSessionMarks();
   const pinDrag = usePinDrag((group, key, target, after) =>
@@ -547,6 +556,9 @@ export function SessionSidebar({
     const canMore = !searching && p.more === true;
     const canFewer = !searching && depthOf(depths, p.path) > SIDEBAR_SESSIONS;
     const menu = projectMenu(p, open, pinList);
+    const { own, auto } = splitAutomated(p.sessions);
+    const autoOpen = searching || autopilotOpen.folded.has(p.path);
+    const autoId = `${listId}-autopilot`;
     return (
       <div
         key={p.path}
@@ -601,7 +613,7 @@ export function SessionSidebar({
         </div>
         {open && (
           <div id={listId}>
-            {p.sessions.map((s) => (
+            {own.map((s) => (
               <SessionRow
                 key={s.key}
                 session={s}
@@ -609,6 +621,36 @@ export function SessionSidebar({
                 onContextMenu={sessionMenu(s, p)}
               />
             ))}
+            {auto.length > 0 && (
+              <button
+                type="button"
+                className="srow srow-more srow-autopilot"
+                data-glide={`autopilot:${p.path}`}
+                aria-expanded={autoOpen}
+                aria-controls={autoId}
+                title={
+                  autoOpen
+                    ? "Hide work done by autopilot and Fix all"
+                    : "Show work done by autopilot and Fix all"
+                }
+                onClick={() => autopilotOpen.toggle(p.path)}
+              >
+                <span className="g" aria-hidden="true" />
+                <span className="t">Autopilot · {auto.length}</span>
+              </button>
+            )}
+            {auto.length > 0 && autoOpen && (
+              <div id={autoId} className="srow-autopilot-list">
+                {auto.map((s) => (
+                  <SessionRow
+                    key={s.key}
+                    session={s}
+                    onClick={() => onSession(s, p)}
+                    onContextMenu={sessionMenu(s, p)}
+                  />
+                ))}
+              </div>
+            )}
             {canMore && (
               <button
                 type="button"

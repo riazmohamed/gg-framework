@@ -9,6 +9,7 @@ import {
 } from "./chat-agents/index.js";
 import {
   formatRelativeTime,
+  isFixAllWorktree,
   listForeignSessions,
   listRecentSessions,
   type RecentSession,
@@ -157,7 +158,16 @@ async function searchProjectSessions(
 ): Promise<SessionPage> {
   const manager = new SessionManager(coderSessionsDir);
   const [groups, foreign] = await Promise.all([
-    Promise.all([cwd, ...worktreeCwds].map((dir) => manager.listSummaries(dir).catch(() => []))),
+    Promise.all(
+      [cwd, ...worktreeCwds].map((dir) =>
+        manager
+          .listSummaries(dir)
+          .then((list) =>
+            list.map((s) => ({ ...s, automated: dir !== cwd && isFixAllWorktree(dir) })),
+          )
+          .catch(() => []),
+      ),
+    ),
     listForeignSessions(cwd, MAX_SESSION_PAGE, homeDir).catch(() => []),
   ]);
   const matches = (title: string | undefined): boolean =>
@@ -173,6 +183,7 @@ async function searchProjectSessions(
       lastActiveDisplay: formatRelativeTime(Date.parse(s.lastActivity) || 0),
       // The summary read stops early, so it has no exact count.
       messageCount: 0,
+      ...(s.automated ? { automated: true } : {}),
     }));
   const all = [...native, ...foreign.filter((s) => matches(s.preview))];
   return { sessions: all.slice(0, limit), hasMore: all.length > limit };

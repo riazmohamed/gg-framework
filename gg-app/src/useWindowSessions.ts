@@ -95,6 +95,21 @@ export interface SidebarSession {
   goal?: boolean;
   /** Clicked open in this window and still loading. */
   opening?: boolean;
+  /** Autopilot's or Fix all's work: listed in the project's folded Autopilot group. */
+  automated?: boolean;
+}
+
+/**
+ * Pure: a project's rows split into its own and Autopilot's (headless runs and
+ * Fix all). A row open in a window or still working stays with the project's own.
+ */
+export function splitAutomated(sessions: readonly SidebarSession[]): {
+  own: SidebarSession[];
+  auto: SidebarSession[];
+} {
+  const isAuto = (s: SidebarSession): boolean =>
+    s.automated === true && s.windowLabel === null && s.status !== "run";
+  return { own: sessions.filter((s) => !isAuto(s)), auto: sessions.filter(isAuto) };
 }
 
 /** A sidebar click whose session is still opening in this window. */
@@ -291,7 +306,14 @@ export function mergeSidebar(
     const project: SidebarProject = { name: p.name, path: norm(p.path), sessions: [], busy: false };
     const listed = arrangeByMarks(sessionsByPath.get(p.path) ?? [], (s) => s.path, marks);
     const pinned = (s: RecentSession): boolean => marks.pinned.has(sessionKey(s.path));
-    for (const s of withPinned(listed, pinned, limitOf(p.path))) {
+    // Autopilot's and Fix all's runs get their own folded group, with its own
+    // share of rows, so they never push the project's own sessions out.
+    const own = listed.filter((s) => !s.automated);
+    const auto = listed.filter((s) => s.automated);
+    for (const s of [
+      ...withPinned(own, pinned, limitOf(p.path)),
+      ...withPinned(auto, pinned, limitOf(p.path)),
+    ]) {
       project.sessions.push({
         ...markFlags(s.path, marks),
         key: s.path,
@@ -304,6 +326,7 @@ export function mergeSidebar(
         when: s.lastActiveDisplay,
         source: s.source,
         chatAgent: s.chatAgent,
+        ...(s.automated ? { automated: true } : {}),
       });
     }
     byPath.set(project.path, project);
