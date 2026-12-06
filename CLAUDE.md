@@ -166,9 +166,18 @@ Chat, Motion and Goals keep their names. The pixel font gained a `Z` for it. Thi
 predates `PixelBrand`: carry og-mac's d924b3e0 over at the next sync, with `AppShell.test.tsx`
 expecting "Rinaztec".
 
-The installed app is built from og-mac, which carries both (0d96aa76, d77327e4; first shipped in
-GG Coder 0.139.202). A fix to the installed app must land on og-mac too, or the next auto-update
-drops it.
+The installed app is built from og-mac, which carries all three (0d96aa76, d77327e4, d924b3e0;
+installed as GG Coder 0.139.203 on 2026-12-06). A fix to the installed app must land on og-mac
+too, or the next auto-update drops it.
+
+**Shipping an og-mac fix right away** (instead of waiting for the 3-hourly job): commit on og-mac,
+run `~/.gg/fork-mac/src/gg-app/scripts/fork-mac-local.sh build` (rebuilds whenever og-mac's HEAD
+moved; stages the signed app), then `… install`. Install only swaps the app once GG Coder has
+fully quit, and closing its windows is not enough: it keeps running in the menu bar. Quit it with
+`osascript -e 'tell application "GG Coder" to quit'` (check with
+`pgrep -f "GG Coder.app/Contents/MacOS/gg-app"`), install, then `open -a "GG Coder"`. Confirm the
+version with `defaults read "/Applications/GG Coder.app/Contents/Info" CFBundleShortVersionString`
+and that `codesign -dvv` shows Apple Development, not adhoc.
 
 ### Workspace persistence (window arrangement)
 
