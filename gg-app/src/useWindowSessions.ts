@@ -177,16 +177,31 @@ export interface SidebarProject {
 }
 
 /** How many projects the sidebar lists (sessions per project: sidebar-depth.ts). */
-export const SIDEBAR_PROJECTS = 8;
+export const SIDEBAR_PROJECTS = 12;
 export { SIDEBAR_SESSIONS };
 
-/** Pure: the projects the sidebar lists: the most recent few, plus every pinned one. */
+/** A project found only as a folder under the projects root: no agent has worked in it. */
+const folderOnly = (p: DiscoveredProject): boolean =>
+  p.sources.length > 0 && p.sources.every((s) => s === "folder");
+
+/**
+ * Pure: the projects the sidebar lists: the most recent few with sessions, plus
+ * every pinned one. Folder-only rows (no sessions, ranked by the folder's mtime)
+ * stay in the picker but never take a sidebar slot unless pinned: they pushed
+ * projects worked on from OG Coder, pew2 or Claude Code out of the list.
+ */
 export function sidebarProjectList(
   projects: readonly DiscoveredProject[],
   pinnedProjects: readonly string[],
 ): DiscoveredProject[] {
   const pinned = new Set(pinnedProjects.map(norm));
-  return projects.filter((p, i) => i < SIDEBAR_PROJECTS || pinned.has(norm(p.path)));
+  let listed = 0;
+  return projects.filter((p) => {
+    if (pinned.has(norm(p.path))) return true;
+    if (folderOnly(p) || listed >= SIDEBAR_PROJECTS) return false;
+    listed++;
+    return true;
+  });
 }
 
 /** Pure: a list cut to `limit` rows, keeping every pinned row (they lead the Pinned section). */

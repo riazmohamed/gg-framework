@@ -576,6 +576,23 @@ describe("useBackgroundSessions handoff", () => {
   });
 });
 
+describe("sidebarProjectList", () => {
+  it("skips folder-only projects unless pinned, so worked-in projects keep their slots", async () => {
+    const { sidebarProjectList, SIDEBAR_PROJECTS } = await import("./useWindowSessions");
+    const folder = (name: string): DiscoveredProject => ({ ...project(name), sources: ["folder"] });
+    const rows = [
+      folder("fresh-folder"),
+      ...Array.from({ length: SIDEBAR_PROJECTS }, (_, i) => project(`p${i}`)),
+      folder("pinned-folder"),
+    ];
+    const listed = sidebarProjectList(rows, ["/Users/me/pinned-folder"]).map((p) => p.name);
+    expect(listed).not.toContain("fresh-folder");
+    expect(listed).toContain(`p${SIDEBAR_PROJECTS - 1}`);
+    expect(listed).toContain("pinned-folder");
+    expect(listed).toHaveLength(SIDEBAR_PROJECTS + 1);
+  });
+});
+
 describe("pinned rows", () => {
   const marksWith = (pinned: string[], pinnedProjects: string[] = []) => ({
     pinned: new Set(pinned),
