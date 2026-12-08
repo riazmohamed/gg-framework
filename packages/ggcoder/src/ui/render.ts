@@ -1,4 +1,5 @@
 import React from "react";
+import type { McpLiveConfig } from "./mcp-live-config.js";
 import wrapAnsi from "wrap-ansi";
 import type { TuiAskUserHost } from "./ask-user-host.js";
 import type { TuiElicitHost } from "./mcp-elicit-host.js";
@@ -92,6 +93,10 @@ export interface RenderAppConfig {
   /** Forgets every file read; run when a reset replaces the conversation. */
   clearReadTracker?: () => void;
   connectInitialMcpTools?: () => Promise<AgentTool[]>;
+  /** mcp.json kept in line while running (mcp-live-config.ts). */
+  mcpLive?: McpLiveConfig;
+  /** Rereads skills for a new chat; the new skill tool when they changed. */
+  reloadSkills?: () => Promise<AgentTool | null>;
   onRuntimeStateChange?: (updates: Partial<RuntimeState>) => void;
   planCallbacks?: {
     onEnterPlan?: (reason?: string) => void | Promise<void>;
@@ -617,6 +622,8 @@ export async function renderApp(config: RenderAppConfig): Promise<void> {
             safetyWatch: config.safetyWatch,
             rebuildReadTool: config.rebuildReadTool,
             connectInitialMcpTools: config.connectInitialMcpTools,
+            mcpLive: config.mcpLive,
+            reloadSkills: config.reloadSkills,
             planCallbacks: config.planCallbacks,
             terminalHistoryPrinter,
             enqueueHistoryWrite,

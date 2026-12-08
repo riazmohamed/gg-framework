@@ -116,6 +116,7 @@ import {
   getAllMcpServers,
   usesZaiMcpServers,
 } from "@abukhaled/gg-engine/internal/core/mcp/index.js";
+import { loadSavedSettings, projectScopeAllowed } from "@abukhaled/gg-engine/internal/config.js";
 import type { AuthStorage } from "@abukhaled/gg-core";
 import { resolveClaudeCodeProcess } from "@abukhaled/gg-engine/internal/core/claude-code/complete.js";
 import {
@@ -247,6 +248,7 @@ import { useRepoStatus } from "./hooks/useRepoStatus.js";
 import { type RepoStatusTone } from "./repo-status.js";
 import { createChecklistCommand, type SendPrompt } from "./tui-checklist.js";
 import { applySkillMentions } from "./skill-mentions.js";
+import type { McpLiveConfig } from "./mcp-live-config.js";
 import { AskUserPanel } from "./components/AskUserPanel.js";
 export type { DoneStatus } from "./layout-decisions.js";
 export { buildUserContentWithAttachments, routePromptCommandInput } from "./prompt-routing.js";
@@ -340,6 +342,10 @@ export interface AppProps {
    *  model switch so the tool's video capability tracks the active model. */
   rebuildReadTool?: (model: string) => AgentTool;
   connectInitialMcpTools?: () => Promise<AgentTool[]>;
+  /** mcp.json kept in line while running (mcp-live-config.ts). */
+  mcpLive?: McpLiveConfig;
+  /** Rereads skills for a new chat; the new skill tool when they changed. */
+  reloadSkills?: () => Promise<AgentTool | null>;
   planCallbacks?: {
     onEnterPlan?: (reason?: string) => void | Promise<void>;
     onExitPlan?: (planPath: string) => Promise<string>;
@@ -1149,6 +1155,7 @@ export function App(props: AppProps) {
       provider: currentProvider,
       model: currentModel,
       tools: currentTools,
+      toolsRef: currentToolsRef,
       webSearch: props.webSearch,
       maxTokens: tuiOutputCap({
         provider: currentProvider,
@@ -2298,9 +2305,21 @@ export function App(props: AppProps) {
         return;
       }
 
+      // A new chat picks up skills added or removed since start (as the desktop does).
+      const reloadSkillsForNewChat = async (): Promise<void> => {
+        const tool = await props.reloadSkills?.();
+        if (!tool) return;
+        const prev = currentToolsRef.current;
+        const next = prev.some((t) => t.name === "skill")
+          ? prev.map((t) => (t.name === "skill" ? tool : t))
+          : [...prev, tool];
+        currentToolsRef.current = next;
+        setCurrentTools(next);
+      };
       const clearSession = () => {
         if (props.resetUI) {
           void (async () => {
+            await reloadSkillsForNewChat();
             const newPrompt = await rebuildSystemPrompt({ clearApprovedPlan: true });
             props.resetUI?.({
               wipeSession: true,
@@ -2317,6 +2336,7 @@ export function App(props: AppProps) {
         planStepsRef.current = [];
         setPlanSteps([]);
         void (async () => {
+          await reloadSkillsForNewChat();
           const newPrompt = await rebuildSystemPrompt({ clearApprovedPlan: true });
           messagesRef.current = [{ role: "system" as const, content: newPrompt }];
           persistedIndexRef.current = messagesRef.current.length;
@@ -2618,6 +2638,22 @@ export function App(props: AppProps) {
           .catch(() => {});
       }
 
+      // mcp.json edited since the last message: bring the changed servers in first.
+      const mcpNext = await props.mcpLive?.syncIfChanged();
+      if (mcpNext) {
+        const next = [
+          ...currentToolsRef.current.filter((tool) => !tool.name.startsWith("mcp__")),
+          ...mcpNext,
+        ];
+        currentToolsRef.current = next;
+        setCurrentTools(next);
+        await replaceSystemPrompt({ tools: next });
+        setLiveItems((prev) => [
+          ...prev,
+          { kind: "info", text: "MCP servers updated from mcp.json.", id: getId() },
+        ]);
+      }
+
       // Run agent
       try {
         await agentLoop.run(userContent);
@@ -2846,8 +2882,17 @@ export function App(props: AppProps) {
             // Use getAllMcpServers so user-configured servers (from
             // ~/.gg/mcp.json and ./.gg/mcp.json) survive the reconnect —
             // getMCPServers returns provider defaults only.
-            const servers = await getAllMcpServers(newProvider, apiKey, props.cwd);
-            const mcpTools = await mcpManager.connectAll(servers);
+            const saved = loadSavedSettings();
+            const servers = await getAllMcpServers(newProvider, apiKey, props.cwd, {
+              allowProjectScope: projectScopeAllowed(
+                saved.trustProjectMcpServers,
+                saved.trustedProjects,
+                props.cwd,
+              ),
+            });
+            const results = await mcpManager.connectAllDetailed(servers);
+            const mcpTools = results.flatMap((result) => result.tools);
+            props.mcpLive?.adopt(servers, results);
             setCurrentTools((prev) => {
               const next = [...prev.filter((t) => !t.name.startsWith("mcp__")), ...mcpTools];
               rebuildPromptWithTools(next);
@@ -2927,6 +2972,7 @@ export function App(props: AppProps) {
     [
       props.settingsFile,
       props.mcpManager,
+      props.mcpLive,
       props.credentialsByProvider,
       props.authStorage,
       props.rebuildReadTool,

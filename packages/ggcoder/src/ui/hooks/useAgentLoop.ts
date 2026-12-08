@@ -119,6 +119,12 @@ export interface AgentLoopOptions {
   provider: Provider;
   model: string;
   tools: AgentTool[];
+  /**
+   * The live tool set, read when a run starts. A tool swap made just before
+   * the run (mcp.json edited, skills reloaded) is in the ref before React has
+   * re-rendered `tools`.
+   */
+  toolsRef?: { readonly current: AgentTool[] };
   webSearch?: boolean;
   maxTokens: number;
   /** Whether the active model supports native image input. */
@@ -662,7 +668,7 @@ export function useAgentLoop(
           const agentOptions: AgentOptions = {
             provider: options.provider,
             model: options.model,
-            tools: options.tools,
+            tools: options.toolsRef?.current ?? options.tools,
             webSearch: options.webSearch,
             maxTokens: options.maxTokens,
             supportsImages: options.supportsImages,

@@ -130,8 +130,12 @@ import { findUserSessionPrompt } from "@abukhaled/gg-engine/internal/core/sessio
 import {
   MCPClientManager,
   getAllMcpServers,
+  globalMcpPath,
+  projectMcpPath,
   usesZaiMcpServers,
 } from "@abukhaled/gg-engine/internal/core/mcp/index.js";
+import { createMcpLiveConfig } from "./ui/mcp-live-config.js";
+import { createSkillReloader } from "./ui/skill-reload.js";
 import { runLogin, runLogout, runDoctor } from "./cli/auth.js";
 import { runMcp } from "./cli/mcp.js";
 import { runLocal } from "./cli/local.js";
@@ -787,24 +791,45 @@ async function runInkTUI(opts: {
   // MCP servers that ask for input get the same keyboard picker as ask_user.
   const elicitHost = createTuiElicitHost();
   const mcpManager = new MCPClientManager({ onElicit: elicitHost.bridge.onElicit });
-  let initialMcpConnectPromise: Promise<AgentTool[]> | undefined;
-  const connectInitialMcpTools = async (): Promise<AgentTool[]> => {
-    initialMcpConnectPromise ??= (async () => {
-      const providerApiKey = usesZaiMcpServers(provider, model)
+  // mcp.json edited while ogcoder runs reaches the next message (mcp-live-config.ts).
+  // Trust is read from disk each time: it may have been granted since start.
+  let mcpResolves = 0;
+  const mcpLive = createMcpLiveConfig({
+    connect: (configs) => mcpManager.connectAllDetailed(configs),
+    disconnect: (name) => mcpManager.disconnect(name),
+    resolveServers: async () => {
+      const zai = usesZaiMcpServers(activeProvider, activeModel);
+      const providerApiKey = zai
         ? apiKeyStorageKeys("glm")
             .map((key) => credentialsByProvider[key]?.accessToken)
             .find(Boolean)
         : undefined;
-      const servers = await getAllMcpServers(provider, providerApiKey, cwd, {
+      const trust = mcpResolves++ === 0 ? savedSettings : loadSavedSettings(paths.settingsFile);
+      return getAllMcpServers(activeProvider, providerApiKey, cwd, {
         allowProjectScope: projectScopeAllowed(
-          savedSettings.trustProjectMcpServers,
-          savedSettings.trustedProjects,
+          trust.trustProjectMcpServers,
+          trust.trustedProjects,
           cwd,
         ),
       });
-      return mcpManager.connectAll(servers);
-    })();
-    return initialMcpConnectPromise;
+    },
+    readStamp: async () => {
+      const files = [globalMcpPath(), projectMcpPath(cwd), paths.settingsFile];
+      const times = await Promise.all(
+        files.map((file) =>
+          fs.promises.stat(file).then(
+            (st) => `${st.mtimeMs}:${st.size}`,
+            () => "-",
+          ),
+        ),
+      );
+      return times.join("|");
+    },
+  });
+  // Remounts call this again: they get the servers connected now, not at start.
+  const connectInitialMcpTools = async (): Promise<AgentTool[]> => {
+    await mcpLive.connectInitial();
+    return mcpLive.tools();
   };
 
   // ask_user is deliberately not registered in the terminal: with it, the
@@ -1159,6 +1184,14 @@ async function runInkTUI(opts: {
     rebuildReadTool,
     clearReadTracker,
     connectInitialMcpTools,
+    mcpLive,
+    reloadSkills: createSkillReloader({
+      skills,
+      blocked: blockedSkills,
+      tools,
+      discover: () =>
+        discoverSkillsWithBlocked({ globalSkillsDir: paths.skillsDir, projectDir: cwd }),
+    }),
     planCallbacks: planToolCallbacks,
     onRuntimeStateChange: (updates) => {
       if (updates.provider) activeProvider = updates.provider;
