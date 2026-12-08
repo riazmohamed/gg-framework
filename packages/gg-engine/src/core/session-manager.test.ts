@@ -1038,3 +1038,69 @@ describe("SessionManager.runMaintenance compaction leftovers", () => {
     expect(existsSync(live)).toBe(true);
   });
 });
+
+describe("getBranch across the terminal and AgentSession writers (@abukhaled)", () => {
+  const manager = new SessionManager(path.join(tmpdir(), "gg-branch-unused"));
+  const msg = (id: string, parentId: string | null, text: string): SessionEntry =>
+    ({
+      type: "message",
+      id,
+      parentId,
+      timestamp: "2026-12-08T00:00:00.000Z",
+      message: { role: "user", content: text },
+    }) as SessionEntry;
+  const metric = (id: string): SessionEntry =>
+    ({
+      type: "custom",
+      kind: TURN_METRIC_CUSTOM_KIND,
+      id,
+      parentId: null,
+      timestamp: "2026-12-08T00:00:00.000Z",
+      data: {},
+    }) as SessionEntry;
+  const texts = (entries: SessionEntry[], leaf: string | null) =>
+    manager.getMessages(entries, leaf).map((m) => m.content);
+
+  it("terminal → app → terminal reads whole, not just the app's run", () => {
+    const entries = [
+      msg("t1", null, "terminal 1"),
+      msg("t2", null, "terminal 2"),
+      metric("m1"),
+      msg("a1", null, "app 1"),
+      msg("a2", "a1", "app 2"),
+      metric("m2"),
+      msg("t3", null, "terminal 3"),
+      msg("t4", null, "terminal 4"),
+    ];
+    expect(texts(entries, "a2")).toEqual([
+      "terminal 1",
+      "terminal 2",
+      "app 1",
+      "app 2",
+      "terminal 3",
+      "terminal 4",
+    ]);
+    expect(manager.effectiveLeaf(entries, "a2")).toBe("t4");
+  });
+
+  it("a file only AgentSession wrote reads exactly as before, branches included", () => {
+    const entries = [
+      msg("r", null, "root"),
+      msg("x1", "r", "abandoned 1"),
+      msg("x2", "x1", "abandoned 2"),
+      msg("y1", "r", "kept 1"),
+      msg("y2", "y1", "kept 2"),
+    ];
+    expect(texts(entries, "y2")).toEqual(["root", "kept 1", "kept 2"]);
+    expect(texts(entries, "x2")).toEqual(["root", "abandoned 1", "abandoned 2"]);
+    expect(manager.effectiveLeaf(entries, "y2")).toBe("y2");
+    // A rewind followed by a new linked message: the linked tail wins.
+    expect(texts(entries, "x1")).toEqual(["root", "abandoned 1"]);
+  });
+
+  it("no leaf is still the whole file, and a missing leaf yields nothing new", () => {
+    const entries = [msg("t1", null, "one"), msg("t2", null, "two")];
+    expect(texts(entries, null)).toEqual(["one", "two"]);
+    expect(manager.effectiveLeaf(entries, null)).toBeNull();
+  });
+});

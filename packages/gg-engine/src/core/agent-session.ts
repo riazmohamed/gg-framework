@@ -3684,7 +3684,7 @@ export class AgentSession {
     this.sessionId = loaded.header.id;
     this.conversationId = loaded.header.conversationId ?? loaded.header.id;
     this.checkpointGeneration = loaded.header.generation ?? 0;
-    this.currentLeafId = loaded.header.leafId;
+    this.currentLeafId = this.sessionManager.effectiveLeaf(loaded.entries, loaded.header.leafId);
     this.setSessionPath(loaded.path);
     this.markers.restore(loaded.entries, loaded.header.leafId);
     this.checkoutRecord = latestCheckoutRecord(loaded.entries) ?? this.checkoutRecord;
@@ -6016,8 +6016,10 @@ export class AgentSession {
     // transcript is in place.
     const interruptedRuns = this.sessionManager.getUnfinishedRuns(loaded.entries);
 
-    // Track the current leaf for subsequent entries
-    this.currentLeafId = loaded.header.leafId;
+    // Track the current leaf for subsequent entries. Not the header's own:
+    // after the terminal wrote to this conversation it can be stale, and
+    // linking onto it would leave the terminal's work on a dead branch.
+    this.currentLeafId = this.sessionManager.effectiveLeaf(loaded.entries, loaded.header.leafId);
 
     // Rebuild messages: keep system, add loaded. Older gg-app sessions may
     // contain full-resolution attachments; repair them once on load so they do

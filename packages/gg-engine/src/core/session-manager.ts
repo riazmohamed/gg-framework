@@ -1894,12 +1894,36 @@ export class SessionManager {
   }
 
   /**
+   * The leaf new entries should link onto: the header's, unless the terminal
+   * appended unlinked messages after it (see {@link getBranch}), in which case
+   * the last of those. A file with no leaf keeps none.
+   */
+  effectiveLeaf(entries: SessionEntry[], leafId: string | null): string | null {
+    if (!leafId) return leafId;
+    return this.getBranch(entries, leafId).at(-1)?.id ?? leafId;
+  }
+
+  /**
    * Walk the DAG from a leaf entry back to the root, returning entries
    * in chronological order (root → leaf). This is the "branch" — the
    * path through the conversation tree that leads to the given leaf.
    *
    * Accepts an optional pre-built index to avoid redundant Map allocations
    * when called in a loop.
+   *
+   * @abukhaled: one conversation is often written by two kinds of writer. The
+   * terminal appends messages with no `parentId` and never moves the header's
+   * `leafId`; `AgentSession` (the desktop app, `ogcoder acp` for pew2) links
+   * each message and moves the leaf. A conversation that went terminal → app →
+   * terminal therefore had a leaf in the middle, a chain that began at the
+   * app's first message, and the terminal's later work hanging off nothing:
+   * every reader that walked the leaf showed only the app's few messages
+   * (8 Dec). So two rules, neither of which can fire on a file only
+   * `AgentSession` wrote:
+   * - a leaf followed only by unlinked messages is stale: the walk starts at
+   *   the last of them;
+   * - an unlinked message continues to the message before it in the file
+   *   (a linked chain's own root has no message before it and still ends).
    */
   getBranch(
     entries: SessionEntry[],
@@ -1910,13 +1934,40 @@ export class SessionManager {
 
     const index = byId ?? this.buildIndex(entries);
     const branch: SessionEntry[] = [];
-    let current: string | null = leafId;
+    const seen = new Set<string>();
+    const position = new Map<string, number>();
+    entries.forEach((entry, i) => position.set(entry.id, i));
+    const previousMessage = (from: number): string | null => {
+      for (let i = from - 1; i >= 0; i--) {
+        if (entries[i]!.type === "message") return entries[i]!.id;
+      }
+      return null;
+    };
 
-    while (current) {
+    let current: string | null = leafId;
+    const leafAt = position.get(leafId);
+    if (leafAt !== undefined) {
+      let tail: string | null = null;
+      for (let i = leafAt + 1; i < entries.length; i++) {
+        const entry = entries[i]!;
+        if (entry.type !== "message") continue;
+        if (entry.parentId !== null) {
+          tail = null;
+          break;
+        }
+        tail = entry.id;
+      }
+      if (tail) current = tail;
+    }
+
+    while (current && !seen.has(current)) {
       const entry = index.get(current);
       if (!entry) break;
+      seen.add(current);
       branch.push(entry);
-      current = entry.parentId;
+      current =
+        entry.parentId ??
+        (entry.type === "message" ? previousMessage(position.get(entry.id) ?? 0) : null);
     }
 
     return branch.reverse();
