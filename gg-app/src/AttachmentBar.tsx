@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { CursorClickIcon, FileTextIcon, FilmStripIcon, XIcon } from "@phosphor-icons/react";
+import { FileIcon } from "./FileIcon";
+import { SolarIcon } from "./SolarIcon";
 import type { PendingAttachment } from "./attachments";
 import { pinSize, usePresenceList } from "./usePresenceList";
 
@@ -58,7 +59,7 @@ export function AttachmentBar({
           ) : (
             <>
               <span className="attach-icon">
-                {a.kind === "video" ? <FilmStripIcon size={16} /> : <FileTextIcon size={16} />}
+                <FileIcon name={a.name} size={16} />
               </span>
               <span className="attach-name">{a.name}</span>
             </>
@@ -69,7 +70,7 @@ export function AttachmentBar({
             aria-label={`Remove ${a.name}`}
             onClick={() => onRemove(a.id)}
           >
-            <XIcon size={a.previewUrl ? 12 : 13} weight={a.previewUrl ? "bold" : "regular"} />
+            <SolarIcon name="close" size={14} />
           </button>
         </div>
       ))}
@@ -125,7 +126,7 @@ export function PickedElementBar({
           inert={leaving}
         >
           <span className="attach-icon">
-            <CursorClickIcon size={16} />
+            <SolarIcon name="cursor" size={16} />
           </span>
           <span className="attach-name">{p.label}</span>
           <button
@@ -134,7 +135,7 @@ export function PickedElementBar({
             aria-label={`Remove ${p.label}`}
             onClick={onRemove}
           >
-            <XIcon size={13} />
+            <SolarIcon name="close" size={14} />
           </button>
         </div>
       ))}

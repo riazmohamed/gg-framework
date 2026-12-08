@@ -1,5 +1,59 @@
 # @kenkaiiii/gg-agent
 
+## 7.9.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.9.1
+
+## 7.9.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.9.0
+
+## 7.8.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.8.1
+
+## 7.8.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.8.0
+
+## 7.7.6
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.7.6
+
+## 7.7.5
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.7.5
+
+## 7.7.4
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.7.4
+
+## 7.7.3
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.7.3
+
+## 7.7.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.7.2
+
 ## 7.7.1
 
 ### Patch Changes

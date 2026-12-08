@@ -1,9 +1,8 @@
 import type { ProjectTask, WorkspaceMode } from "./agent";
-import { Icon } from "./icons";
 import { WindowLayoutButton } from "./WindowLayoutButton";
 import { describeTally, tallyParts, type GoalRunState, type GoalTally } from "./goal-progress";
 import { StatusGlyph, type SessionStatus } from "./StatusGlyph";
-import { StudioIcon } from "./studio-icons";
+import { SolarIcon } from "./SolarIcon";
 import "./AppPreview.css";
 import "./FeatureMap.css";
 
@@ -43,7 +42,7 @@ export function LiveKey({
       onClick={onToggle}
     >
       {state === "none" ? (
-        <StudioIcon name="panel" size={14} />
+        <SolarIcon name="panel" />
       ) : (
         <span className="lk-dot" aria-hidden="true" />
       )}
@@ -216,12 +215,13 @@ function GoalReadout({
         <button
           type="button"
           className="goal-readout-key"
+          data-dust=""
           aria-pressed={state === "paused"}
           title={GOAL_STATE_LABEL[state]}
           aria-label={GOAL_STATE_LABEL[state]}
           onClick={() => onPauseChange(state === "running")}
         >
-          <Icon name={state === "running" ? "pause" : "play"} size={12} />
+          <SolarIcon name={state === "running" ? "pause" : "play"} />
         </button>
       )}
     </div>
@@ -249,8 +249,6 @@ export function DeckMenu({
   onOpenLivePreview,
   livePreviewRunning = false,
   onOpenFeatureMap,
-  hasHealth = false,
-  onOpenHealth,
   onOpenRadio,
   onOpenGoalSettings,
   onAddFolder,
@@ -279,9 +277,6 @@ export function DeckMenu({
   livePreviewRunning?: boolean;
   /** Code windows: open the Feature map panel. */
   onOpenFeatureMap?: () => void;
-  /** A Project Health score exists for this project. */
-  hasHealth?: boolean;
-  onOpenHealth?: () => void;
   onOpenRadio: () => void;
   onOpenGoalSettings?: () => void;
   /** Code and Chat windows: add another folder GG can work in. */
@@ -365,16 +360,6 @@ export function DeckMenu({
           onClick={onOpenFeatureMap}
         >
           Feature map
-        </button>
-      )}
-      {code && hasHealth && onOpenHealth && (
-        <button
-          type="button"
-          className="key"
-          title="Scores for file size, hygiene, safety and debt, with what holds each down"
-          onClick={onOpenHealth}
-        >
-          Project Health
         </button>
       )}
       {onAddFolder && !isGoal && (workspaceMode === "code" || workspaceMode === "chat") && (

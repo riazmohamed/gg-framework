@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ShellHeadContext } from "./shell-head";
-import { IconRail, type IconRailProps } from "./IconRail";
+import { IconRail, NEW_LABEL, type IconRailProps } from "./IconRail";
 import { SessionSidebar, type SessionSidebarProps } from "./SessionSidebar";
-import { StudioIcon } from "./studio-icons";
+import { SolarIcon } from "./SolarIcon";
+import { PixelBrand } from "./PixelBrand";
+import { workspaceProductName } from "./agent";
 import { usePeekOpen, type ShellLayout } from "./useShell";
 import { useDust } from "./useDust";
 
@@ -16,6 +18,8 @@ export interface AppShellProps {
   readonly sidebar: SessionSidebarProps;
   /** Replaces the session list beside the rail (Settings brings its own). */
   readonly side?: ReactNode;
+  /** Replaces only the session list (Play's team): brand, sidebar key and layout stay as usual. */
+  readonly list?: ReactNode;
   /** The panel's title: status glyph, name, project. */
   readonly title: ReactNode;
   /** The panel's actions, right of the title. */
@@ -67,8 +71,39 @@ function SideToggle({
   const label = `${shown ? "Hide" : "Show"} sidebar (⌘B)`;
   return (
     <button type="button" className="ghost" aria-label={label} title={label} onClick={onClick}>
-      <StudioIcon name="side" />
+      <SolarIcon name="side" />
     </button>
+  );
+}
+
+/** The product name beside the sidebar toggle, named for the mode the sidebar shows. */
+// Every name the brand spot shows (one per mode): it holds the widest, so the Dev pill never moves.
+const BRAND_NAMES = [
+  workspaceProductName("code"),
+  workspaceProductName("chat"),
+  workspaceProductName("motion"),
+  workspaceProductName("code", true),
+];
+
+function Brand({
+  view = "code",
+}: {
+  readonly view?: SessionSidebarProps["view"];
+}): React.ReactElement {
+  // One box, so the spacing around it never sits between the name and the Dev pill.
+  return (
+    <span className="brand" data-tauri-drag-region>
+      <PixelBrand
+        name={workspaceProductName(view === "goal" ? "code" : view, view === "goal")}
+        reserve={BRAND_NAMES}
+      />
+      {/* Tells a dev build apart from the installed app running beside it. */}
+      {import.meta.env.DEV && (
+        <span className="dev-pill" title="Development build">
+          Dev
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -86,6 +121,7 @@ export function AppShell({
   rail,
   sidebar,
   side,
+  list,
   title,
   trail,
   bareHead = false,
@@ -155,13 +191,18 @@ export function AppShell({
     <div className="lcol">
       <div className="lstrip" data-tauri-drag-region>
         {/* A screen's own list (Settings) stays put: nothing to fold away. */}
-        {!side && <SideToggle shown onClick={onToggleSidebar} />}
+        {!side && (
+          <>
+            <SideToggle shown onClick={onToggleSidebar} />
+            <Brand view={list ? "code" : sidebar.view} />
+          </>
+        )}
         <span className="grow" data-tauri-drag-region />
       </div>
       <div className="lbody">
         {/* The rail stays in every screen, so there's always a way back. */}
         <IconRail {...rail} />
-        {side ?? <SessionSidebar {...sidebar} />}
+        {side ?? list ?? <SessionSidebar {...sidebar} />}
       </div>
     </div>
   );
@@ -198,16 +239,24 @@ export function AppShell({
       {open ? left : null}
       {!open ? (
         <div className="wtop" data-tauri-drag-region>
-          {!side && <SideToggle shown={peek} onClick={onToggleSidebar} />}
-          <button
-            type="button"
-            className="ghost"
-            aria-label="New session"
-            title="New session"
-            onClick={rail.onNewSession}
-          >
-            <StudioIcon name="plus" />
-          </button>
+          {!side && (
+            <>
+              <SideToggle shown={peek} onClick={onToggleSidebar} />
+              <Brand view={list ? "code" : sidebar.view} />
+            </>
+          )}
+          {/* The rail has its own + beside the panel; only a solo window needs one up here. */}
+          {layout === "solo" && (
+            <button
+              type="button"
+              className="ghost"
+              aria-label={rail.newLabel ?? NEW_LABEL.code}
+              title={rail.newLabel ?? NEW_LABEL.code}
+              onClick={rail.onNewSession}
+            >
+              <SolarIcon name="add" />
+            </button>
+          )}
           <div className="wtitle" data-tauri-drag-region ref={headSlot ? setTitleSlot : undefined}>
             {title}
           </div>
@@ -263,7 +312,7 @@ export function AppShell({
               aria-hidden={!peek || undefined}
             >
               {layout === "rail" ? null : <IconRail {...rail} />}
-              {side ?? <SessionSidebar {...sidebar} />}
+              {side ?? list ?? <SessionSidebar {...sidebar} />}
             </div>
           </div>
         </>

@@ -13,6 +13,8 @@ export interface DetachableSession {
   sessionPath: () => string | undefined;
   /** The project it belongs to when it works in a GG-made worktree of it. */
   ggWorktreeOf?: () => string | null;
+  /** A Play session: kept like any other, but never listed (Code's sidebar would show it). */
+  play?: () => boolean;
   title?: () => string;
   isBusy: () => boolean;
   /** Something it started is still running (a dev server): kept alive, but not listed as working. */
@@ -24,16 +26,26 @@ export interface DetachableSession {
   holdsState?: () => boolean;
   /** Waiting on the user (a plan to review, an open question): kept and listed as waiting. */
   awaitsUser?: () => boolean;
+  /** What it waits on is a plan to review, with no question open: listed as `plan`. */
+  planReady?: () => boolean;
   /** How its latest run ended, once it has. */
   lastRunOutcome?: () => BackgroundSessionEnd["outcome"] | null;
 }
 
-/** Worth keeping with no window: working, or owning something (a running app, state only in memory) that closing it would lose. */
-function keep(s: DetachableSession): boolean {
-  if (s.isBusy()) return true;
-  if (s.sessionPath() === undefined) return false;
-  return s.hasLiveProcesses?.() === true || s.holdsState?.() === true || s.awaitsUser?.() === true;
+export type KeepReason =
+  "working" | "waiting on the user" | "background processes" | "unsaved state";
+
+/** Why it's worth keeping with no window: working, or owning something (a running app, state only in memory) that closing it would lose. Null: close it. */
+export function keepReason(s: DetachableSession): KeepReason | null {
+  if (s.isBusy()) return "working";
+  if (s.sessionPath() === undefined) return null;
+  if (s.awaitsUser?.() === true) return "waiting on the user";
+  if (s.hasLiveProcesses?.() === true) return "background processes";
+  if (s.holdsState?.() === true) return "unsaved state";
+  return null;
 }
+
+const keep = (s: DetachableSession): boolean => keepReason(s) !== null;
 
 /**
  * Sessions a window switched away from mid-run, or with an app still running. They keep working with no
@@ -52,9 +64,15 @@ export function createDetachedSessions(deps: {
   const list = (): BackgroundSession[] =>
     [...detached].flatMap((id) => {
       const s = deps.get(id);
-      if (!s) return [];
+      if (!s || s.play?.() === true) return [];
       // Waiting on the user wins: a question mid-run blocks the run on them.
-      const status = s.awaitsUser?.() ? "ask" : s.isBusy() ? "run" : null;
+      const status = s.awaitsUser?.()
+        ? s.planReady?.()
+          ? "plan"
+          : "ask"
+        : s.isBusy()
+          ? "run"
+          : null;
       const ggWorktreeOf = s.ggWorktreeOf?.() ?? null;
       return status
         ? [
@@ -83,6 +101,11 @@ export function createDetachedSessions(deps: {
     list,
     get size(): number {
       return detached.size;
+    },
+    /** Why a session would stay alive with no window (null: it would close). */
+    reasonFor(id: string): KeepReason | null {
+      const s = deps.get(id);
+      return s ? keepReason(s) : null;
     },
     /** Keep a working session alive with no window. False: it's idle, close it. */
     detach(id: string): boolean {
@@ -131,4 +154,24 @@ export function createDetachedSessions(deps: {
       if (ended.length > 0 || JSON.stringify(now) !== announced) announce(now, ended);
     },
   };
+}
+
+/**
+ * Reattach the live session for a conversation a window reopens. Compaction
+ * moves a conversation to a new file, so a window holding the old path is
+ * matched through its newest checkpoint; missing it would open a second live
+ * session on the same file and fork the history.
+ */
+export async function reattachConversation(
+  reg: Pick<ReturnType<typeof createDetachedSessions>, "reattach">,
+  sessionPath: string,
+  mode: WorkspaceMode,
+  chatAgent: ChatAgentId,
+  newestCheckpoint: (sessionPath: string) => Promise<string | null>,
+): Promise<string | null> {
+  const direct = reg.reattach(sessionPath, mode, chatAgent);
+  if (direct) return direct;
+  const newest = await newestCheckpoint(sessionPath).catch(() => null);
+  if (!newest || path.resolve(newest) === path.resolve(sessionPath)) return null;
+  return reg.reattach(newest, mode, chatAgent);
 }

@@ -7,9 +7,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { XIcon } from "@phosphor-icons/react";
 import { readChatImage } from "./agent";
 import { prefersReducedMotion } from "./transcript-motion";
+import { SolarIcon } from "./SolarIcon";
 
 interface Shown {
   readonly src: string;
@@ -319,7 +319,7 @@ function ImageViewer({
           close();
         }}
       >
-        <XIcon size={16} weight="bold" aria-hidden="true" />
+        <SolarIcon name="close" />
       </button>
     </div>,
     document.body,

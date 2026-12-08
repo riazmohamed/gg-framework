@@ -1,5 +1,110 @@
 # @kenkaiiii/ggcoder
 
+## 7.9.1
+
+### Patch Changes
+
+- Code sessions now get the rich reply formatting guide (tables, mermaid, charts, html, math)
+  - @kenkaiiii/gg-ai@7.9.1
+  - @kenkaiiii/gg-agent@7.9.1
+  - @kenkaiiii/gg-core@7.9.1
+  - @kenkaiiii/gg-engine@7.9.1
+  - @kenkaiiii/gg-protocol@7.9.1
+
+## 7.9.0
+
+### Minor Changes
+
+- Add Play channels (captains, per-project coders, CI/PR watchers and approval-gated risky steps), a `/skills` route for the `$` skill picker, restored tool blocks in history, and Gemini 4 model updates; remove Project Health.
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.9.0
+- @kenkaiiii/gg-agent@7.9.0
+- @kenkaiiii/gg-core@7.9.0
+- @kenkaiiii/gg-engine@7.9.0
+- @kenkaiiii/gg-protocol@7.9.0
+
+## 7.8.1
+
+### Patch Changes
+
+- Faster project and session listing, hand-edited mcp.json and new skills reach open sessions, compaction keeps the last reply, and closing a session stops MCP servers still connecting
+  - @kenkaiiii/gg-ai@7.8.1
+  - @kenkaiiii/gg-agent@7.8.1
+  - @kenkaiiii/gg-core@7.8.1
+  - @kenkaiiii/gg-engine@7.8.1
+  - @kenkaiiii/gg-protocol@7.8.1
+
+## 7.8.0
+
+### Minor Changes
+
+- Add the ui-design skill (color, contrast and slop-lint scripts) and a history-preview route that lets the app show a saved session instantly, including any interrupted-run notice
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.8.0
+- @kenkaiiii/gg-agent@7.8.0
+- @kenkaiiii/gg-core@7.8.0
+- @kenkaiiii/gg-engine@7.8.0
+- @kenkaiiii/gg-protocol@7.8.0
+
+## 7.7.6
+
+### Patch Changes
+
+- Session lists now include each session's last-active time (`lastActiveMs`), so the desktop sidebar can group recent work, and the in-app guide covers the new sidebar layout.
+  - @kenkaiiii/gg-ai@7.7.6
+  - @kenkaiiii/gg-agent@7.7.6
+  - @kenkaiiii/gg-core@7.7.6
+  - @kenkaiiii/gg-engine@7.7.6
+  - @kenkaiiii/gg-protocol@7.7.6
+
+## 7.7.5
+
+### Patch Changes
+
+- Document the desktop app's close guard and hold-⌘Q-to-quit in the gg-guide skill
+  - @kenkaiiii/gg-ai@7.7.5
+  - @kenkaiiii/gg-agent@7.7.5
+  - @kenkaiiii/gg-core@7.7.5
+  - @kenkaiiii/gg-engine@7.7.5
+  - @kenkaiiii/gg-protocol@7.7.5
+
+## 7.7.4
+
+### Patch Changes
+
+- Update the in-app guide for the redesigned sidebar: the mode name beside the sidebar toggle and an always-open session search.
+  - @kenkaiiii/gg-ai@7.7.4
+  - @kenkaiiii/gg-agent@7.7.4
+  - @kenkaiiii/gg-core@7.7.4
+  - @kenkaiiii/gg-engine@7.7.4
+  - @kenkaiiii/gg-protocol@7.7.4
+
+## 7.7.3
+
+### Patch Changes
+
+- Update the GG Coder guide for the + new-item button on the icon rail and sidebar-only session search.
+  - @kenkaiiii/gg-ai@7.7.3
+  - @kenkaiiii/gg-agent@7.7.3
+  - @kenkaiiii/gg-core@7.7.3
+  - @kenkaiiii/gg-engine@7.7.3
+  - @kenkaiiii/gg-protocol@7.7.3
+
+## 7.7.2
+
+### Patch Changes
+
+- Background commands left running after a crash or force quit are now recorded and cleaned up. The daemon and subagent workers start lighter: the TypeScript compiler and the Claude agent SDK load on first use. A stopped run now records how it was stopped, and a session's run state is restored when it is reopened.
+  - @kenkaiiii/gg-ai@7.7.2
+  - @kenkaiiii/gg-agent@7.7.2
+  - @kenkaiiii/gg-core@7.7.2
+  - @kenkaiiii/gg-engine@7.7.2
+  - @kenkaiiii/gg-protocol@7.7.2
+
 ## 7.7.1
 
 ### Patch Changes

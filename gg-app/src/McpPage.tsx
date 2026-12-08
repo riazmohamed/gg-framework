@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { SolarIcon } from "./SolarIcon";
 import { open } from "@tauri-apps/plugin-dialog";
 import { theme } from "./theme";
 import { useSettingsPageReady } from "./settings-ready";
 import { Choice, Field, Pill, SetActions, SetRow, SetSection, SetWide, Val } from "./settings-ui";
-import { StudioIcon } from "./studio-icons";
 import {
   openUrl,
   listMcpServers,
@@ -229,7 +229,7 @@ export function McpPage(): React.ReactElement {
     <>
       <SetSection title="Servers" count={scope === "global" ? "Global" : "This project"}>
         {loading ? (
-          <RowsSkeleton rows={3} trail={false} label="Checking servers…" />
+          <RowsSkeleton rows={3} label="Checking servers…" />
         ) : loadError ? (
           <SetRow name="Couldn't reach the agent to list servers.">
             <Pill onClick={() => void refresh(listCwd).catch(() => {})}>Try again</Pill>
@@ -269,7 +269,7 @@ export function McpPage(): React.ReactElement {
                 title={`Remove "${s.name}"`}
                 onClick={() => void remove(s.name, s.scope)}
               >
-                <StudioIcon name="x" size={14} />
+                <SolarIcon name="close" />
               </Pill>
             </SetRow>
           ))
