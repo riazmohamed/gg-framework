@@ -3,6 +3,7 @@ import type { DOMElement } from "ink";
 import type { Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 import type { ContextWindowOptions } from "@abukhaled/gg-core";
 import type { TaskRecord } from "@abukhaled/gg-engine/internal/core/tasks-store.js";
+import type { NamedSkill } from "../skill-mentions.js";
 import type { SlashCommandInfo } from "./SlashCommandMenu.js";
 import type { ImageAttachment } from "@abukhaled/gg-engine/internal/utils/image.js";
 import type { CompletedItem } from "../app-items.js";
@@ -32,6 +33,8 @@ interface ChatInputControls {
   onToggleMarkdown: () => void;
   cwd: string;
   commands: SlashCommandInfo[];
+  /** Skills the `$` picker offers. */
+  skills?: readonly NamedSkill[];
   /** Fullscreen alt-screen: route mouse-wheel to the transcript scroll. */
   mouseScroll?: boolean;
   onScroll?: (deltaLines: number) => void;
@@ -270,6 +273,7 @@ export function ChatScreen({
           onToggleMarkdown={inputControls.onToggleMarkdown}
           cwd={inputControls.cwd}
           commands={inputControls.commands}
+          skills={inputControls.skills}
           mouseScroll={inputControls.mouseScroll}
           onScroll={inputControls.onScroll}
         />

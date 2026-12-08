@@ -246,6 +246,7 @@ import { createUsageService } from "../app-sidecar/usage.js";
 import { useRepoStatus } from "./hooks/useRepoStatus.js";
 import { type RepoStatusTone } from "./repo-status.js";
 import { createChecklistCommand, type SendPrompt } from "./tui-checklist.js";
+import { applySkillMentions } from "./skill-mentions.js";
 import { AskUserPanel } from "./components/AskUserPanel.js";
 export type { DoneStatus } from "./layout-decisions.js";
 export { buildUserContentWithAttachments, routePromptCommandInput } from "./prompt-routing.js";
@@ -2507,8 +2508,14 @@ export function App(props: AppProps) {
       const modelInfo = getModel(currentModel);
       const modelSupportsImages = modelInfo?.supportsImages ?? true;
       const modelSupportsVideo = modelInfo?.supportsVideo ?? false;
-      const userContent = buildUserContentWithAttachments(
+      // `$skill` words become the desktop's "Skills to use" block on the wire;
+      // the transcript keeps what was typed.
+      const wireInput = applySkillMentions(
         input,
+        (props.skills ?? []).map((skill) => skill.name),
+      );
+      const userContent = buildUserContentWithAttachments(
+        wireInput,
         inputImages,
         modelSupportsImages,
         modelSupportsVideo,
@@ -3760,6 +3767,7 @@ export function App(props: AppProps) {
             onToggleMarkdown: () => setRenderMarkdown((prev) => !prev),
             cwd: props.cwd,
             commands: allCommands,
+            skills: props.skills,
             mouseScroll: props.fullscreen,
             onScroll: scrollTranscriptByLines,
           }}

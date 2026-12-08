@@ -116,3 +116,72 @@ describe("InputArea pasted slash commands", () => {
     expect(plain).toContain(" >   Type your message or / to run a command");
   });
 });
+
+describe("InputArea $ skill picker", () => {
+  const skills = [
+    { name: "ui-design", description: "Design a UI" },
+    { name: "durable", description: "Durable workflows" },
+  ];
+
+  function renderWithSkills(onSubmit = vi.fn()) {
+    inputHandlers.length = 0;
+    let output = "";
+    const stdout = new Writable({
+      write(chunk, _encoding, callback) {
+        output += chunk.toString();
+        callback();
+      },
+    }) as NodeJS.WriteStream;
+    stdout.columns = 100;
+    stdout.rows = 30;
+    stdout.isTTY = true;
+    stdout.getColorDepth = () => 24;
+    const result = render(
+      <ThemeContext.Provider value={loadTheme("dark")}>
+        <InputArea
+          onSubmit={onSubmit}
+          onAbort={vi.fn()}
+          cwd={process.cwd()}
+          skills={skills}
+          disableMouseTracking
+        />
+      </ThemeContext.Provider>,
+      { stdout, patchConsole: false },
+    );
+    return { ...result, output: () => output };
+  }
+
+  const tick = () => new Promise((r) => setTimeout(r, 30));
+
+  it("lists matching skills and completes the pick with Enter instead of sending", async () => {
+    const onSubmit = vi.fn();
+    const { output } = renderWithSkills(onSubmit);
+    for (const char of "make it nicer $ui") enterText(char);
+    await vi.waitFor(() => expect(stripAnsi(output())).toContain("$ui-design"));
+    expect(stripAnsi(output())).toContain("Design a UI");
+
+    pressEnter();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(stripAnsi(output())).toContain("make it nicer $ui-design"));
+    await tick();
+
+    pressEnter();
+    expect(onSubmit).toHaveBeenCalledWith("make it nicer $ui-design", [], undefined);
+  });
+
+  it("closes on Esc and leaves a price alone", async () => {
+    const onSubmit = vi.fn();
+    const { output } = renderWithSkills(onSubmit);
+    for (const char of "$du") enterText(char);
+    await vi.waitFor(() => expect(stripAnsi(output())).toContain("Durable workflows"));
+    inputHandlers.at(-1)?.("", { escape: true });
+    await tick();
+    pressEnter();
+    expect(onSubmit).toHaveBeenCalledWith("$du", [], undefined);
+
+    const priced = renderWithSkills();
+    for (const char of "costs $5") enterText(char);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stripAnsi(priced.output())).not.toContain("Durable workflows");
+  });
+});

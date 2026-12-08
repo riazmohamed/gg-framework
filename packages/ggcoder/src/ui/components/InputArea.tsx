@@ -11,6 +11,7 @@ import {
   getClipboardImage,
 } from "@abukhaled/gg-engine/internal/utils/image.js";
 import { SlashCommandMenu, filterCommands, type SlashCommandInfo } from "./SlashCommandMenu.js";
+import { completeSkill, filterSkills, skillToken, type NamedSkill } from "../skill-mentions.js";
 import { TaskPickerMenu } from "./TaskPickerMenu.js";
 import { stripTerminalFocusSequences } from "../utils/terminal-input.js";
 import type { TaskRecord } from "@abukhaled/gg-engine/internal/core/tasks-store.js";
@@ -29,6 +30,7 @@ import {
 
 const MAX_VISIBLE_LINES = 12;
 const PROMPT = "> ";
+const NO_SKILLS: readonly NamedSkill[] = [];
 const PLACEHOLDER = "  Type your message or / to run a command";
 const INPUT_BACKGROUND = "#374151";
 const INPUT_TOP_FILL = "▄";
@@ -236,6 +238,8 @@ interface InputAreaProps {
   onToggleMarkdown?: () => void;
   cwd: string;
   commands?: SlashCommandInfo[];
+  /** Skills the `$` picker offers (the desktop composer's skill picker). */
+  skills?: readonly NamedSkill[];
   /**
    * Locked badge rendered before the prompt arrow on the first visual line.
    * The user cannot delete or edit it — typed text always follows. Used by
@@ -346,6 +350,7 @@ export function InputArea({
   onToggleMarkdown,
   cwd,
   commands = [],
+  skills = NO_SKILLS,
   scopeBadge,
   disableMouseTracking,
   mouseScroll,
@@ -417,6 +422,23 @@ export function InputArea({
     [isSlashMode, commands, slashFilter],
   );
   const runnableTasks = useMemo(() => tasks.filter((task) => task.status !== "done"), [tasks]);
+
+  // `$` skill picker: open while the cursor is in a `$word`, until Esc closes it
+  // for that word. Read fresh each render: the list is refilled in place on /new.
+  const [skillMenuIndex, setSkillMenuIndex] = useState(0);
+  const [skillMenuDismissedAt, setSkillMenuDismissedAt] = useState<number | null>(null);
+  const skillTok = !isSlashMode && skills.length > 0 ? skillToken(value, cursor) : null;
+  const matchedSkills = skillTok ? filterSkills(skills, skillTok.query) : [];
+  const skillMenuOpen =
+    skillTok !== null && matchedSkills.length > 0 && skillMenuDismissedAt !== skillTok.from;
+  const skillMenuRows: SlashCommandInfo[] = skillMenuOpen
+    ? matchedSkills.map((s) => ({ name: `$${s.name}`, aliases: [], description: s.description }))
+    : [];
+  const skillQuery = skillTok ? `${skillTok.from}:${skillTok.query}` : "";
+  useEffect(() => {
+    setSkillMenuIndex(0);
+    if (!skillQuery) setSkillMenuDismissedAt(null);
+  }, [skillQuery]);
 
   // Reset menu index when filter changes
   useEffect(() => {
@@ -1021,6 +1043,33 @@ export function InputArea({
       if (key.ctrl && input === "m") {
         onToggleMarkdown?.();
         return;
+      }
+
+      // The `$` skill picker owns the arrows, Tab, Enter and Esc while it is open.
+      if (skillMenuOpen && skillTok) {
+        const count = matchedSkills.length;
+        if (key.upArrow) {
+          setSkillMenuIndex((i) => (i - 1 + count) % count);
+          return;
+        }
+        if (key.downArrow) {
+          setSkillMenuIndex((i) => (i + 1) % count);
+          return;
+        }
+        if (key.escape) {
+          setSkillMenuDismissedAt(skillTok.from);
+          return;
+        }
+        if (key.tab || (isReturnKey && !key.shift && !key.meta)) {
+          const picked = matchedSkills[Math.min(skillMenuIndex, count - 1)];
+          if (picked) {
+            const next = completeSkill(value, skillTok, picked.name);
+            setValue(next.text);
+            setCursor(next.cursor);
+            setSelectionAnchor(null);
+          }
+          return;
+        }
       }
 
       if (disabled) {
@@ -1960,6 +2009,14 @@ export function InputArea({
           <TaskPickerMenu
             tasks={tasks}
             selectedIndex={taskPickerIndex}
+            width={Math.max(20, columns)}
+          />
+        </Box>
+      ) : skillMenuOpen ? (
+        <Box paddingRight={2}>
+          <SlashCommandMenu
+            commands={skillMenuRows}
+            selectedIndex={skillMenuIndex}
             width={Math.max(20, columns)}
           />
         </Box>
