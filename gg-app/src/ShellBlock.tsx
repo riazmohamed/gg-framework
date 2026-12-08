@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
-import { formatElapsed } from "./ActivityBar";
+import { SolarIcon } from "./SolarIcon";
+import { formatElapsed } from "./activity-format";
 import {
   SHELL_PREVIEW_LINES,
   formatShellDuration,
@@ -192,7 +192,7 @@ function ShellRun({
               onClick={copy}
               aria-label={copied ? "Copied" : "Copy output"}
             >
-              {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+              {copied ? <SolarIcon name="check" /> : <SolarIcon name="copy" />}
               {copied ? "Copied" : "Copy"}
             </button>
           )

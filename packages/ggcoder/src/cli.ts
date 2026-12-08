@@ -247,7 +247,7 @@ function printHelp(): void {
     ["/session, /new", "List sessions / start a new one"],
     ["/settings [key] [value]", "Show or change settings"],
     ["/add-dir, /remove-dir", "Add or remove workspace folders"],
-    ["/health, /checklist", "Project health score and checklist"],
+    ["/checklist", "Project checklist: list items, or run one"],
     ["/usage", "Subscription plan usage"],
     ["/enhance <draft>", "Rewrite a draft prompt"],
     ["/export, /import", "Save the chat as Markdown / import another tool's chat"],
@@ -469,7 +469,7 @@ function main(): void {
     if (p === "huggingface") return "moonshotai/Kimi-K2.7-Code";
     if (p === "opencode") return "opencode/kimi-k3";
     if (p === "opencode-go") return "opencode-go/kimi-k3";
-    if (p === "openrouter") return "qwen/qwen3.8-max";
+    if (p === "openrouter") return "qwen/qwen3.8-max-0902";
     if (p === "sakana") return "fugu";
     if (p === "xai") return "grok-4.7";
     return "claude-opus-5-5";

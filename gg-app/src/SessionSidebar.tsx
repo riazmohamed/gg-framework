@@ -1,24 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  AppWindowIcon,
-  ArchiveIcon,
-  ArrowDownIcon,
-  ArrowRightIcon,
-  ArrowUpIcon,
-  CaretDownIcon,
-  CaretRightIcon,
-  CopyIcon,
-  EyeIcon,
-  EyeSlashIcon,
-  FileTextIcon,
-  FolderOpenIcon,
-  ListBulletsIcon,
-  PencilSimpleIcon,
-  PlusIcon,
-  PushPinIcon,
-  PushPinSlashIcon,
-  TrashIcon,
-} from "@phosphor-icons/react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   movePinned,
   moveProjectPinned,
@@ -31,11 +11,13 @@ import {
   useSessionMarks,
 } from "./session-marks";
 import { useContextMenu, type MenuEntry } from "./ContextMenu";
-import { CritterMark } from "./CritterMark";
-import { projectCritter } from "./critter-silhouette";
-import { StatusGlyph, STATUS_WORD } from "./StatusGlyph";
+import { dotLookFor } from "./CritterMark";
+import { DotCritter } from "./DotCritter";
+import { StatusGlyph, STATUS_LONG, STATUS_WORD } from "./StatusGlyph";
 import { useUnreadSessions } from "./session-unread";
-import { StudioIcon } from "./studio-icons";
+import { needsYou, tileStatus } from "./session-status";
+import { useSidebarFrost } from "./sidebar-frost";
+import { SolarIcon } from "./SolarIcon";
 import {
   splitAutomated,
   type ModeRow,
@@ -44,9 +26,18 @@ import {
   type SidebarView,
 } from "./useWindowSessions";
 import { RowsSkeleton } from "./Skeleton";
-import { workspaceProductName } from "./agent";
 import { usePinDrag, type PinHandleProps, type PinItemProps } from "./usePinDrag";
 import { useSidebarGlide } from "./sidebar-glide";
+import {
+  arrangeSidebar,
+  inProjectOrder,
+  nextFinishing,
+  nextHeld,
+  placementOf,
+  type Finishing,
+  type Held,
+  type ProjectSlice,
+} from "./sidebar-now";
 import {
   SIDEBAR_SESSIONS,
   depthOf,
@@ -66,27 +57,35 @@ export interface SessionSidebarProps {
     readonly loading: boolean;
     readonly error: string | null;
   };
-  /** Home is showing. */
-  readonly homeCurrent: boolean;
-  readonly onNewSession: () => void;
   readonly onSession: (session: SidebarSession, project: SidebarProject) => void;
+  /** The pointer came to rest on (or focus moved to) a session: it may be opened next. */
+  readonly onSessionIntent?: (session: SidebarSession, project: SidebarProject) => void;
   /** Start a new session in this project (its +, its menu, a project with none yet). */
   readonly onProject: (project: SidebarProject) => void;
   /** Every saved session of this project, searchable (the project's session list). */
   readonly onAllSessions?: (project: SidebarProject) => void;
   readonly onAddProject: () => void;
+  /** "New" beside Projects: name a new project folder and start there. */
+  readonly onNewProject?: () => void;
   /** Right-click actions; each item shows only when its handler is given. */
   readonly onSessionNewWindow?: (session: SidebarSession, project: SidebarProject) => void;
   readonly onRenameSession?: (session: SidebarSession) => void;
   readonly onDeleteSession?: (session: SidebarSession) => void;
+  /** Drops a new session left unsent (a parked row) from the list. */
+  readonly onCloseParked?: (session: SidebarSession) => void;
   readonly onRevealProject?: (project: SidebarProject) => void;
   readonly onHideProject?: (project: SidebarProject) => void;
   readonly query: string;
   readonly onQuery: (query: string) => void;
-  /** The search field shows once asked for (here, or from the rail). */
-  readonly searchOpen: boolean;
-  readonly onSearchOpen: (open: boolean) => void;
   readonly footer?: ReactNode;
+}
+
+/** "5m ago" as "5m", "just now" as "now": the row's time in its narrow slot. Empty when unknown. */
+export function shortWhen(when: string): string {
+  const w = when.trim();
+  if (w === "" || w === "—") return "";
+  if (w === "just now") return "now";
+  return w.replace(/ ago$/, "");
 }
 
 function SessionRow({
@@ -94,17 +93,18 @@ function SessionRow({
   hint,
   pin,
   onClick,
+  onIntent,
   onContextMenu,
 }: {
   readonly session: SidebarSession;
-  /** Where it belongs, for a row listed away from its project (Pinned). */
+  /** Where it belongs, for a row listed away from its project (Pinned, Now). */
   readonly hint?: string;
   /** Listed in Pinned: it can be dragged (or Alt+Up/Down) into a new place. */
   readonly pin?: { readonly item: PinItemProps; readonly handle: PinHandleProps };
   readonly onClick: () => void;
+  readonly onIntent?: () => void;
   readonly onContextMenu?: (event: React.MouseEvent) => void;
 }): React.ReactElement {
-  const meta = session.status === "ask" ? "Needs you" : session.status === "bad" ? "Failed" : null;
   const where = session.opening
     ? "Opening"
     : session.here
@@ -114,9 +114,19 @@ function SessionRow({
         : null;
   const unreadSet = useUnreadSessions();
   const unread =
-    (session.status === "ok" || session.status === "bad") &&
+    (session.status === "ok" || session.status === "bad" || session.status === "limited") &&
     session.path !== null &&
     unreadSet.has(sessionKey(session.path));
+  // One slot: the mark while it matters (live, held up, or finished unseen), else how long ago.
+  const time = shortWhen(session.when);
+  const marked =
+    session.status === "run" || session.status === "limited" || needsYou(session.status) || unread;
+  const spoken = [
+    unread && "Unread",
+    session.pinned && "Pinned",
+    session.archived && "Archived",
+    where,
+  ].filter((w): w is string => typeof w === "string");
   return (
     <button
       type="button"
@@ -130,30 +140,43 @@ function SessionRow({
       aria-current={session.here ? "true" : undefined}
       aria-busy={session.opening || undefined}
       data-opening={session.opening || undefined}
-      title={where ? `${session.title} · ${where}` : session.title}
+      title={where ? `${session.title}\n${where}` : session.title}
+      data-tip="split"
       onClick={onClick}
+      onPointerEnter={onIntent}
+      onFocus={onIntent}
       onContextMenu={onContextMenu}
     >
-      <StatusGlyph status={session.status} />
       <span className="t trunc">{session.title}</span>
-      {meta ? (
-        <span className="when" data-tone={session.status}>
-          {meta}
-        </span>
-      ) : (
-        hint && <span className="when trunc">{hint}</span>
-      )}
-      <span className="sr-only">
-        {meta ? "" : `${STATUS_WORD[session.status]}. `}
-        {unread ? "Unread. " : ""}
-        {session.pinned ? "Pinned. " : ""}
-        {hint ? `In ${hint}. ` : ""}
-        {session.archived ? "Archived. " : ""}
-        {where ?? ""}
+      {/* One line: the title, then where it belongs and its status in a column on the right. */}
+      <span className="srow-end">
+        {hint && <span className="srow-hint trunc">{hint}</span>}
+        {marked || !time ? (
+          <span className="srow-mark" title={marked ? STATUS_LONG[session.status] : undefined}>
+            <StatusGlyph status={session.status} size={10} />
+          </span>
+        ) : (
+          <span className="srow-when" aria-hidden="true">
+            {time}
+          </span>
+        )}
       </span>
+      <span className="sr-only">
+        {". "}
+        <span className="srow-word">{STATUS_WORD[session.status]}</span>
+      </span>
+      {time && <span className="sr-only">{`, ${session.when}`}</span>}
+      {spoken.length > 0 && <span className="sr-only">{`. ${spoken.join(". ")}.`}</span>}
     </button>
   );
 }
+
+/** How long a session that just finished waits in Now for its unread mark. */
+const LINGER_MS = 1500;
+/** How many Now rows show before "Show more". */
+const NOW_CAP = 8;
+/** Quiet starts folded, so its entry in the folded sections means it was opened. */
+const QUIET_OPEN = "quiet-open";
 
 /** Projects folded shut in the sidebar. */
 const FOLDED_KEY = "gg-sidebar-folded";
@@ -199,19 +222,24 @@ function useFolded(key: string): {
 /** A section's heading: its name folds the section away and back. */
 function SectionLabel({
   label,
+  count,
+  hot,
   open,
   controls,
   onToggle,
   children,
 }: {
   readonly label: string;
+  readonly count?: number;
+  /** Something in it needs you: the count takes the heat. */
+  readonly hot?: boolean;
   readonly open: boolean;
   readonly controls: string;
   readonly onToggle: () => void;
   readonly children?: ReactNode;
 }): React.ReactElement {
   return (
-    <div className="side-label" data-glide={`label:${label}`}>
+    <div className="side-label" data-glide={`label:${label}`} data-hot={hot || undefined}>
       <button
         type="button"
         className="side-fold"
@@ -221,8 +249,9 @@ function SectionLabel({
         onClick={onToggle}
       >
         <span>{label}</span>
+        {count !== undefined && <span className="badge side-count">{count}</span>}
         <span className="side-fold-chev" aria-hidden="true">
-          <StudioIcon name="chev" size={12} />
+          <SolarIcon name="chev" size={12} />
         </span>
       </button>
       {children && <span className="tools">{children}</span>}
@@ -230,7 +259,6 @@ function SectionLabel({
   );
 }
 
-const ICON = { size: 16 } as const;
 const isMac = (): boolean => document.documentElement.classList.contains("platform-macos");
 
 function copyText(text: string): void {
@@ -239,15 +267,7 @@ function copyText(text: string): void {
   });
 }
 
-/** The sidebar's top key, named for the mode it starts. */
-const NEW_KEY: Readonly<Record<SidebarView, string>> = {
-  code: "New session",
-  chat: "New chat",
-  goal: "New goal",
-  motion: "New video",
-};
-
-/** The session list beside the rail: New session, then every project and its sessions. */
+/** The session list beside the rail: every project and its sessions, or the mode's list. */
 const MODE_LIST: Readonly<Record<Exclude<SidebarView, "code">, [string, string, string]>> = {
   chat: ["Chats", "No chats yet.", "chat"],
   goal: ["Goals", "No goals yet.", "goal"],
@@ -293,7 +313,7 @@ function moveEntries(
   if (i > 0) {
     out.push({
       label: "Move up",
-      icon: <ArrowUpIcon {...ICON} />,
+      icon: <SolarIcon name="send" />,
       keyHint: "U",
       onSelect: () => move(key, list[i - 1]!, false),
     });
@@ -301,7 +321,7 @@ function moveEntries(
   if (i < list.length - 1) {
     out.push({
       label: "Move down",
-      icon: <ArrowDownIcon {...ICON} />,
+      icon: <SolarIcon name="down" />,
       keyHint: "J",
       onSelect: () => move(key, list[i + 1]!, true),
     });
@@ -309,32 +329,39 @@ function moveEntries(
   return out;
 }
 
-export function SessionSidebar({
+/** Memoized: the app re-renders many times a second while a session works; the list only when its data changes. */
+export const SessionSidebar = memo(function SessionSidebar({
   view = "code",
   modeList,
   projects,
   loading,
-  homeCurrent,
-  onNewSession,
   onSession,
+  onSessionIntent,
   onProject,
   onAllSessions,
   onAddProject,
+  onNewProject,
   onSessionNewWindow,
   onRenameSession,
   onDeleteSession,
+  onCloseParked,
   onRevealProject,
   onHideProject,
   query,
   onQuery,
-  searchOpen,
-  onSearchOpen,
   footer,
 }: SessionSidebarProps): React.ReactElement {
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  useSidebarFrost(navRef, scrollRef, footRef, Boolean(footer));
   // Rows glide to their new places instead of jumping; a search just filters.
-  useSidebarGlide(scrollRef, query.trim() === "");
+  // A list's first rows landing (in place of its loading skeleton) fade in as
+  // one, like another mode's list: never row by row.
+  const listLoading = view === "code" ? loading : !modeList || modeList.loading;
+  const listKey = `${view}:${listLoading ? "loading" : "ready"}`;
+  useSidebarGlide(scrollRef, query.trim() === "", listKey);
   const { folded, toggle } = useFolded(FOLDED_KEY);
   const depths = useSidebarDepths();
   const sections = useFolded(FOLDED_SECTIONS_KEY);
@@ -349,7 +376,7 @@ export function SessionSidebar({
       ? [
           {
             label: marks.showArchived ? "Hide archived sessions" : "Show archived sessions",
-            icon: marks.showArchived ? <EyeSlashIcon {...ICON} /> : <EyeIcon {...ICON} />,
+            icon: marks.showArchived ? <SolarIcon name="hide" /> : <SolarIcon name="eye" />,
             keyHint: "V",
             onSelect: () => setShowArchived(!marks.showArchived),
           },
@@ -369,7 +396,7 @@ export function SessionSidebar({
         if (onRenameSession) {
           entries.push({
             label: "Rename",
-            icon: <PencilSimpleIcon {...ICON} />,
+            icon: <SolarIcon name="pen" />,
             keyHint: "R",
             onSelect: () => onRenameSession(session),
           });
@@ -379,7 +406,7 @@ export function SessionSidebar({
         entries.push(
           {
             label: session.pinned ? "Unpin" : "Pin",
-            icon: session.pinned ? <PushPinSlashIcon {...ICON} /> : <PushPinIcon {...ICON} />,
+            icon: session.pinned ? <SolarIcon name="unpin" /> : <SolarIcon name="pin" />,
             keyHint: "P",
             onSelect: () => setPinned(pinKey, !session.pinned),
           },
@@ -390,7 +417,7 @@ export function SessionSidebar({
       if (!session.here) {
         entries.push({
           label: elsewhere ? "Go to its window" : "Open",
-          icon: <ArrowRightIcon {...ICON} />,
+          icon: <SolarIcon name="right" />,
           keyHint: "O",
           onSelect: () => onSession(session, project),
         });
@@ -398,7 +425,7 @@ export function SessionSidebar({
       if (onSessionNewWindow && !session.windowLabel && session.path && !session.goal) {
         entries.push({
           label: "Open in new window",
-          icon: <AppWindowIcon {...ICON} />,
+          icon: <SolarIcon name="window" />,
           keyHint: "W",
           onSelect: () => onSessionNewWindow(session, project),
         });
@@ -406,23 +433,31 @@ export function SessionSidebar({
       if (entries.length > 0 && entries[entries.length - 1] !== "sep") entries.push("sep");
       entries.push({
         label: "Copy title",
-        icon: <CopyIcon {...ICON} />,
+        icon: <SolarIcon name="copy" />,
         keyHint: "C",
         onSelect: () => copyText(session.title),
       });
       if (file) {
         entries.push({
           label: "Copy file path",
-          icon: <FileTextIcon {...ICON} />,
+          icon: <SolarIcon name="file" />,
           keyHint: "F",
           onSelect: () => copyText(file),
+        });
+      }
+      if (session.parked && onCloseParked) {
+        entries.push("sep", {
+          label: "Close",
+          icon: <SolarIcon name="close" />,
+          keyHint: "X",
+          onSelect: () => onCloseParked(session),
         });
       }
       if (session.goal && onDeleteSession) {
         const blocked = deleteBlocked(session);
         entries.push("sep", {
           label: "Delete\u2026",
-          icon: <TrashIcon {...ICON} />,
+          icon: <SolarIcon name="trash" />,
           keyHint: "D",
           disabled: blocked !== null,
           title: blocked ?? undefined,
@@ -433,14 +468,14 @@ export function SessionSidebar({
         const blocked = deleteBlocked(session);
         entries.push("sep", {
           label: session.archived ? "Unarchive" : "Archive",
-          icon: <ArchiveIcon {...ICON} />,
+          icon: <SolarIcon name="archive" />,
           keyHint: "A",
           onSelect: () => setArchived(file, !session.archived),
         });
         if (onDeleteSession) {
           entries.push({
             label: "Delete\u2026",
-            icon: <TrashIcon {...ICON} />,
+            icon: <SolarIcon name="trash" />,
             keyHint: "D",
             disabled: blocked !== null,
             title: blocked ?? undefined,
@@ -459,7 +494,7 @@ export function SessionSidebar({
       const entries: MenuEntry[] = [
         {
           label: "New session",
-          icon: <PlusIcon {...ICON} />,
+          icon: <SolarIcon name="add" />,
           keyHint: "N",
           onSelect: () => onProject(p),
         },
@@ -467,7 +502,7 @@ export function SessionSidebar({
       if (onAllSessions) {
         entries.push({
           label: "All sessions",
-          icon: <ListBulletsIcon {...ICON} />,
+          icon: <SolarIcon name="list" />,
           keyHint: "L",
           onSelect: () => onAllSessions(p),
         });
@@ -475,7 +510,7 @@ export function SessionSidebar({
       if (p.sessions.length > 0 && !query.trim()) {
         entries.push({
           label: open ? "Fold sessions" : "Show sessions",
-          icon: open ? <CaretRightIcon {...ICON} /> : <CaretDownIcon {...ICON} />,
+          icon: open ? <SolarIcon name="chevr" /> : <SolarIcon name="chev" />,
           keyHint: "F",
           onSelect: () => toggle(p.path),
         });
@@ -483,7 +518,7 @@ export function SessionSidebar({
       const pinned = marks.pinnedProjects.includes(p.path);
       entries.push({
         label: pinned ? "Unpin" : "Pin",
-        icon: pinned ? <PushPinSlashIcon {...ICON} /> : <PushPinIcon {...ICON} />,
+        icon: pinned ? <SolarIcon name="unpin" /> : <SolarIcon name="pin" />,
         keyHint: "P",
         onSelect: () => setProjectPinned(p.path, !pinned),
       });
@@ -491,14 +526,14 @@ export function SessionSidebar({
       if (onRevealProject) {
         entries.push({
           label: isMac() ? "Reveal in Finder" : "Open folder",
-          icon: <FolderOpenIcon {...ICON} />,
+          icon: <SolarIcon name="folder" />,
           keyHint: "R",
           onSelect: () => onRevealProject(p),
         });
       }
       entries.push({
         label: "Copy path",
-        icon: <CopyIcon {...ICON} />,
+        icon: <SolarIcon name="copy" />,
         keyHint: "C",
         onSelect: () => copyText(p.path),
       });
@@ -508,7 +543,7 @@ export function SessionSidebar({
       if (onHideProject) {
         entries.push("sep", {
           label: "Remove from list",
-          icon: <EyeSlashIcon {...ICON} />,
+          icon: <SolarIcon name="hide" />,
           keyHint: "X",
           title: "Its folder and files stay on your computer",
           onSelect: () => onHideProject(p),
@@ -516,9 +551,6 @@ export function SessionSidebar({
       }
       ctx.open(event, p.name, entries);
     };
-  useEffect(() => {
-    if (searchOpen) searchRef.current?.focus();
-  }, [searchOpen]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return projects;
@@ -546,19 +578,80 @@ export function SessionSidebar({
     return [pinned, rest.filter((p) => at(p) < 0), byPinOrder(rows, pinOrder)];
   }, [shown, pinnedOrder, pinOrder]);
   const searching = query.trim() !== "";
+  const unreadSet = useUnreadSessions();
+  const allSessions = projects.flatMap((p) => p.sessions);
+  // A session that just finished waits in Now for its unread mark (sidebar-now.ts).
+  const [finishing, setFinishing] = useState<Finishing>(() => ({
+    status: new Map(),
+    linger: new Set(),
+  }));
+  const finishingNow = nextFinishing(finishing, allSessions, unreadSet);
+  if (finishingNow !== finishing) setFinishing(finishingNow);
+  const linger = finishingNow.linger;
+  useEffect(() => {
+    if (linger.size === 0) return;
+    const t = window.setTimeout(
+      () => setFinishing((f) => (f.linger === linger ? { ...f, linger: new Set() } : f)),
+      LINGER_MS,
+    );
+    return () => window.clearTimeout(t);
+  }, [linger]);
+  // The session open here keeps the place it had when it was opened.
+  const [held, setHeld] = useState<Held>(() => new Map());
+  const heldNow = nextHeld(held, allSessions, (s) => placementOf(s, unreadSet, linger));
+  if (heldNow !== held) setHeld(heldNow);
+  const arranged = useMemo(
+    () => arrangeSidebar({ projects, unread: unreadSet, held: heldNow, linger }),
+    [projects, unreadSet, heldNow, linger],
+  );
+  const sliceOf = useMemo(() => {
+    const map = new Map<string, ProjectSlice>();
+    for (const s of arranged.active) map.set(s.project.path, s);
+    // A quiet project lists everything it has once opened.
+    for (const s of arranged.quiet)
+      map.set(s.project.path, { ...s, recent: [...s.recent, ...s.older], older: [] });
+    return map;
+  }, [arranged]);
+  const [nowAll, setNowAll] = useState(false);
+  const [olderShown, setOlderShown] = useState<ReadonlySet<string>>(() => new Set());
+  const showOlder = (path: string, on: boolean): void =>
+    setOlderShown((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(path);
+      else next.delete(path);
+      return next;
+    });
   // A search shows every match, folded or not.
   const sectionOpen = (id: string): boolean => searching || !sections.folded.has(id);
-  /** `pinList`: the pinned projects in order, when it's listed in Pinned. */
-  const renderProject = (p: SidebarProject, pinList?: readonly string[]): React.ReactElement => {
+  /**
+   * `pinList`: the pinned projects in order, when it's listed in Pinned.
+   * `slice`: its recent and older rows; a search lists every match instead.
+   */
+  const renderProject = (
+    p: SidebarProject,
+    pinList?: readonly string[],
+    slice?: ProjectSlice,
+  ): React.ReactElement => {
     const open = searching || !folded.has(p.path);
     const listId = `proj-${p.path.replace(/[^\w-]/g, "_")}`;
-    // A search lists its matches; "Show more" and "Show fewer" page the usual list.
-    const canMore = !searching && p.more === true;
-    const canFewer = !searching && depthOf(depths, p.path) > SIDEBAR_SESSIONS;
-    const menu = projectMenu(p, open, pinList);
-    const { own, auto } = splitAutomated(p.sessions);
+    // Autopilot's and Fix all's runs fold into their own group below the project's own.
+    const recentSplit = splitAutomated(slice ? slice.recent : p.sessions);
+    const olderSplit = splitAutomated(slice ? slice.older : []);
+    const recent = recentSplit.own;
+    const older = olderSplit.own;
+    const auto = inProjectOrder(p, [...recentSplit.auto, ...olderSplit.auto]);
     const autoOpen = searching || autopilotOpen.folded.has(p.path);
     const autoId = `${listId}-autopilot`;
+    const deeper = depthOf(depths, p.path) > SIDEBAR_SESSIONS;
+    // Paging deeper lists older rows, so it opens them too.
+    const olderOpen = older.length === 0 || deeper || olderShown.has(p.path);
+    // A search lists its matches; "Show more" and "Show fewer" page the usual list.
+    const canMore = !searching && p.more === true && olderOpen;
+    const canFewer = !searching && (deeper || (older.length > 0 && olderShown.has(p.path)));
+    const listed = recent.length + older.length + auto.length > 0 || canMore;
+    const counts = slice?.nowCounts;
+    const urgent = tileStatus(p.sessions.map((s) => s.status));
+    const menu = projectMenu(p, open, pinList);
     return (
       <div
         key={p.path}
@@ -576,16 +669,39 @@ export function SessionSidebar({
             {...(pinList && pinDrag.handle("projects", p.path))}
             data-busy={p.busy || undefined}
             title={p.path}
-            aria-expanded={p.sessions.length > 0 ? open : undefined}
-            aria-controls={p.sessions.length > 0 ? listId : undefined}
-            onClick={() => (p.sessions.length > 0 ? toggle(p.path) : onProject(p))}
+            aria-expanded={listed ? open : undefined}
+            aria-controls={listed ? listId : undefined}
+            onClick={() => (listed ? toggle(p.path) : onProject(p))}
             onContextMenu={menu}
           >
-            <CritterMark critter={projectCritter(p.path)} size={18} walking={p.busy} />
+            <span className="proj-critter" aria-hidden="true">
+              <DotCritter
+                critter={dotLookFor(p.path)}
+                size={20}
+                fill
+                seed={p.path}
+                mood={urgent === "ask" || urgent === "plan" ? "needs" : p.busy ? "working" : "idle"}
+              />
+              {urgent && <span className="proj-tile-mark" data-status={urgent} />}
+            </span>
             <span className="trunc">{p.name}</span>
-            {p.sessions.length > 0 && (
+            {urgent && <span className="sr-only">{`. ${STATUS_LONG[urgent]}`}</span>}
+            {/* Now already speaks these sessions; the counts are for the eye. */}
+            {counts && counts.ask > 0 && (
+              <span className="proj-count" data-state="ask" aria-hidden="true">
+                <StatusGlyph status="ask" size={10} />
+                {counts.ask}
+              </span>
+            )}
+            {counts && counts.run > 0 && (
+              <span className="proj-count" data-state="run" aria-hidden="true">
+                <StatusGlyph status="run" size={10} />
+                {counts.run}
+              </span>
+            )}
+            {listed && (
               <span className="proj-chev" aria-hidden="true">
-                <StudioIcon name="chev" size={14} />
+                <SolarIcon name="chev" size={12} />
               </span>
             )}
           </button>
@@ -598,7 +714,7 @@ export function SessionSidebar({
               aria-haspopup="menu"
               onClick={menu}
             >
-              <StudioIcon name="dots" size={14} />
+              <SolarIcon name="dots" />
             </button>
             <button
               type="button"
@@ -607,17 +723,18 @@ export function SessionSidebar({
               title="New session here"
               onClick={() => onProject(p)}
             >
-              <StudioIcon name="plus" size={14} />
+              <SolarIcon name="add" />
             </button>
           </span>
         </div>
-        {open && (
-          <div id={listId}>
-            {own.map((s) => (
+        {open && listed && (
+          <div id={listId} className="proj-tree">
+            {inProjectOrder(p, olderOpen ? [...recent, ...older] : recent).map((s) => (
               <SessionRow
                 key={s.key}
                 session={s}
                 onClick={() => onSession(s, p)}
+                onIntent={onSessionIntent && (() => onSessionIntent(s, p))}
                 onContextMenu={sessionMenu(s, p)}
               />
             ))}
@@ -635,7 +752,6 @@ export function SessionSidebar({
                 }
                 onClick={() => autopilotOpen.toggle(p.path)}
               >
-                <span className="g" aria-hidden="true" />
                 <span className="t">Autopilot · {auto.length}</span>
               </button>
             )}
@@ -646,10 +762,21 @@ export function SessionSidebar({
                     key={s.key}
                     session={s}
                     onClick={() => onSession(s, p)}
+                    onIntent={onSessionIntent && (() => onSessionIntent(s, p))}
                     onContextMenu={sessionMenu(s, p)}
                   />
                 ))}
               </div>
+            )}
+            {!olderOpen && (
+              <button
+                type="button"
+                className="srow srow-more"
+                data-glide={`older:${p.path}`}
+                onClick={() => showOlder(p.path, true)}
+              >
+                <span className="t">{older.length} older</span>
+              </button>
             )}
             {canMore && (
               <button
@@ -658,7 +785,6 @@ export function SessionSidebar({
                 data-glide={`more:${p.path}`}
                 onClick={() => showMoreSessions(p.path)}
               >
-                <span className="g" aria-hidden="true" />
                 <span className="t">Show more</span>
               </button>
             )}
@@ -667,9 +793,11 @@ export function SessionSidebar({
                 type="button"
                 className="srow srow-more"
                 data-glide={`fewer:${p.path}`}
-                onClick={() => showFewerSessions(p.path)}
+                onClick={() => {
+                  if (deeper) showFewerSessions(p.path);
+                  showOlder(p.path, false);
+                }}
               >
-                <span className="g" aria-hidden="true" />
                 <span className="t">Show fewer</span>
               </button>
             )}
@@ -708,6 +836,7 @@ export function SessionSidebar({
             : undefined
         }
         onClick={() => onSession(session, project)}
+        onIntent={onSessionIntent && (() => onSessionIntent(session, project))}
         onContextMenu={sessionMenu(session, project, pinList)}
       />
     );
@@ -727,65 +856,78 @@ export function SessionSidebar({
           {sectionOpen("pinned") && (
             <div id="side-pinned" role="group" aria-label="Pinned">
               {rows.map((r) => renderRow(r, view === "code" ? r.project.name : undefined, rowKeys))}
-              {groups.map((g) => renderProject(g, groupKeys))}
+              {groups.map((g) =>
+                renderProject(g, groupKeys, searching ? undefined : sliceOf.get(g.path)),
+              )}
             </div>
           )}
         </>
       )
     );
   };
+  const nowSection = (rows: readonly ModeRow[]) => {
+    if (rows.length === 0) return null;
+    const visible = nowAll ? rows : rows.filter((r, i) => i < NOW_CAP || r.session.here);
+    return (
+      <>
+        <SectionLabel
+          label="Now"
+          count={rows.length}
+          hot={rows.some((r) => needsYou(r.session.status))}
+          open={sectionOpen("now")}
+          controls="side-now"
+          onToggle={() => sections.toggle("now")}
+        />
+        {sectionOpen("now") && (
+          <div id="side-now" data-glide-scope="now" role="group" aria-label="Now">
+            {visible.map((r) => renderRow(r, r.project.name))}
+            {rows.length > NOW_CAP && (
+              <button
+                type="button"
+                className="srow srow-more"
+                data-glide="more:now"
+                onClick={() => setNowAll(!nowAll)}
+              >
+                <span className="t">{nowAll ? "Show fewer" : "Show more"}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+  const pinnedProject = (p: SidebarProject): boolean => pinnedOrder.includes(p.path);
+  const activeProjects = arranged.active.filter((s) => !pinnedProject(s.project));
+  const quietProjects = arranged.quiet.filter((s) => !pinnedProject(s.project));
+  const quietOpen = sections.folded.has(QUIET_OPEN);
+  const projectList = searching ? otherShown : activeProjects.map((s) => s.project);
 
   return (
-    <nav className="side slist" aria-label="Sessions">
-      <div className="shead">
-        <b>{workspaceProductName(view === "goal" ? "code" : view, view === "goal")}</b>
-        {/* Tells a dev build apart from the installed app running beside it. */}
-        {import.meta.env.DEV && (
-          <span className="dev-pill" title="Development build">
-            Dev
-          </span>
-        )}
-        <span className="grow" />
-        <button
-          type="button"
-          className="ghost"
-          aria-label="Search sessions"
-          title="Search sessions"
-          aria-expanded={searchOpen}
-          onClick={() => onSearchOpen(!searchOpen)}
-        >
-          <StudioIcon name="search" />
-        </button>
-      </div>
-      {searchOpen && (
-        <label className="side-search">
-          <StudioIcon name="search" size={14} />
-          <span className="sr-only">Search sessions</span>
-          <input
-            ref={searchRef}
-            type="search"
-            placeholder="Search sessions"
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              if (query) onQuery("");
-              else onSearchOpen(false);
-            }}
-          />
-        </label>
-      )}
+    <nav
+      className="side slist"
+      aria-label="Sessions"
+      ref={navRef}
+      data-view={view}
+      data-list={listKey}
+    >
+      <label className="side-search">
+        <SolarIcon name="find" />
+        <span className="sr-only">Search sessions</span>
+        <input
+          ref={searchRef}
+          type="search"
+          placeholder="Search"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            if (query) onQuery("");
+            else searchRef.current?.blur();
+          }}
+        />
+      </label>
       <div className="side-scroll" ref={scrollRef}>
-        <button
-          type="button"
-          className="side-row"
-          aria-current={homeCurrent ? "true" : undefined}
-          onClick={onNewSession}
-        >
-          <StudioIcon name="plus" />
-          <span>{NEW_KEY[view]}</span>
-        </button>
         {view !== "code" ? (
           <>
             {pinnedSection(modePinned)}
@@ -797,9 +939,7 @@ export function SessionSidebar({
             />
             {sectionOpen(view) &&
               (!modeList || modeList.loading ? (
-                <div className="side-skeleton">
-                  <RowsSkeleton rows={4} trail={false} />
-                </div>
+                <RowsSkeleton className="side-skeleton" rows={4} />
               ) : modeList.error ? (
                 <p className="side-note">{modeList.error}</p>
               ) : modeRows.length === 0 ? (
@@ -826,49 +966,88 @@ export function SessionSidebar({
           </>
         ) : (
           <>
-            {pinnedSection(pinnedRows, pinnedShown)}
+            {!searching && nowSection(arranged.now)}
+            {pinnedSection(
+              searching ? pinnedRows : byPinOrder(arranged.pinned, pinOrder),
+              pinnedShown,
+            )}
             <SectionLabel
               label="Projects"
               open={sectionOpen("projects")}
               controls="side-projects"
               onToggle={() => sections.toggle("projects")}
             >
+              {onNewProject && (
+                <button
+                  type="button"
+                  className="key key-sm"
+                  title="Create a new project folder"
+                  onClick={onNewProject}
+                >
+                  New
+                </button>
+              )}
               <button
                 type="button"
                 className="ghost"
+                data-dust=""
                 aria-label="Open a project"
                 title="Open a project"
                 onClick={onAddProject}
               >
-                <StudioIcon name="plus" size={14} />
+                <SolarIcon name="add" />
               </button>
             </SectionLabel>
             {sectionOpen("projects") && (
               <div id="side-projects">
-                {loading && projects.length === 0 ? (
-                  <div className="side-skeleton">
-                    <RowsSkeleton rows={4} trail={false} label="Loading projects…" />
-                  </div>
-                ) : otherShown.length === 0 ? (
+                {loading ? (
+                  <RowsSkeleton className="side-skeleton" rows={4} label="Loading projects…" />
+                ) : projectList.length === 0 ? (
                   <p className="side-note">
                     {query
                       ? pinnedShown.length + pinnedRows.length > 0
                         ? "No other matches."
                         : "Nothing matches."
-                      : pinnedShown.length > 0
-                        ? "Every project is pinned."
-                        : "No projects yet."}
+                      : quietProjects.length > 0
+                        ? "Nothing in the last two days."
+                        : pinnedShown.length > 0
+                          ? "Every project is pinned."
+                          : "No projects yet."}
                   </p>
-                ) : (
+                ) : searching ? (
                   otherShown.map((p) => renderProject(p))
+                ) : (
+                  activeProjects.map((s) => renderProject(s.project, undefined, s))
                 )}
               </div>
+            )}
+            {!searching && quietProjects.length > 0 && (
+              <>
+                <SectionLabel
+                  label="Quiet"
+                  count={quietProjects.length}
+                  open={quietOpen}
+                  controls="side-quiet"
+                  onToggle={() => sections.toggle(QUIET_OPEN)}
+                />
+                {quietOpen && (
+                  <div id="side-quiet" role="group" aria-label="Quiet">
+                    {quietProjects.map((s) =>
+                      renderProject(s.project, undefined, sliceOf.get(s.project.path)),
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
       </div>
-      {footer && <div className="side-foot">{footer}</div>}
+      {footer && (
+        <div className="side-foot" ref={footRef}>
+          {footer}
+        </div>
+      )}
       {ctx.menu}
     </nav>
   );
-}
+});

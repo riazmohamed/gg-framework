@@ -19,6 +19,7 @@ import { discard } from "./trash.js";
 import { getUserSessionPrompt } from "./session-preview.js";
 import {
   SESSION_INFO_INDEX_FILE,
+  SESSION_RECENT_INDEX_FILE,
   SESSION_SUMMARY_INDEX_FILE,
   SessionSummaryIndex,
   type IndexedSessionInfo,
@@ -258,7 +259,9 @@ export interface AppMarkerPayload extends RecordedPosition {
     /** The conversation opened somewhere new for its branch; `data` carries { text }. */
     | "checkout"
     /** A PR card; `data` carries { owner, repo, number, url, after? }. */
-    | "pr_card";
+    | "pr_card"
+    /** The user stopped a run; `data` carries { source } (esc, button, goal_pause, live_preview). */
+    | "run_stopped";
   afterMessageCount: number;
   /** Kind-specific display fields (reason/title/headline/kenSent/counts/…). */
   data: Record<string, unknown>;
@@ -1374,6 +1377,7 @@ export class SessionManager {
       if ((await this.sessionCandidates(directory)).length === 0) {
         await fs.unlink(path.join(directory, SESSION_SUMMARY_INDEX_FILE)).catch(() => {});
         await fs.unlink(path.join(directory, SESSION_INFO_INDEX_FILE)).catch(() => {});
+        await fs.unlink(path.join(directory, SESSION_RECENT_INDEX_FILE)).catch(() => {});
         this.summaryIndexes.delete(path.resolve(directory));
         this.infoIndexes.delete(path.resolve(directory));
       }
@@ -1767,7 +1771,8 @@ export class SessionManager {
             kind === "security" ||
             kind === "shell" ||
             kind === "checkout" ||
-            kind === "pr_card")
+            kind === "pr_card" ||
+            kind === "run_stopped")
         ) {
           return [
             {

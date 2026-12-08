@@ -245,7 +245,7 @@ import { createTuiShell, parseBangCommand, type TuiShell } from "./tui-shell.js"
 import { createUsageService } from "../app-sidecar/usage.js";
 import { useRepoStatus } from "./hooks/useRepoStatus.js";
 import { type RepoStatusTone } from "./repo-status.js";
-import { createChecklistCommand, createHealthCommand, type SendPrompt } from "./tui-health.js";
+import { createChecklistCommand, type SendPrompt } from "./tui-checklist.js";
 import { AskUserPanel } from "./components/AskUserPanel.js";
 export type { DoneStatus } from "./layout-decisions.js";
 export { buildUserContentWithAttachments, routePromptCommandInput } from "./prompt-routing.js";
@@ -2163,7 +2163,7 @@ export function App(props: AppProps) {
   }, [askUserHost]);
 
   // The shared slash-command registry, minus what this UI handles itself.
-  // Commands that hand work to the agent (/health review, /checklist run):
+  // Commands that hand work to the agent (/checklist run):
   // show the short command in the transcript, send the full prompt.
   const sendPromptRef = useRef<SendPrompt>(async () => null);
   // Plan usage, with the sidecar's caching, 429 backoff and token refresh.
@@ -2183,10 +2183,6 @@ export function App(props: AppProps) {
           sessionId: sessionIdForExportRef.current,
           messages: messagesRef.current,
         })),
-        createHealthCommand({
-          cwd: () => cwdRef.current,
-          sendPrompt: (display, prompt) => sendPromptRef.current(display, prompt),
-        }),
         createChecklistCommand({
           cwd: () => cwdRef.current,
           sendPrompt: (display, prompt) => sendPromptRef.current(display, prompt),

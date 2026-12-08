@@ -22,6 +22,114 @@ export interface ChangelogEntry {
 /** Newest first. Prepended by the `/release` flow. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.141.1",
+    date: "2026-12-08",
+    items: [
+      "Long runs read cleaner now. Only the newest tool block stays open while GG works, older ones fold away on their own, and the `Worked for` line sits right under the final reply with every tool the turn used.",
+      "`Play` channels now light up in the rail when they finish while you're looking elsewhere, so you never miss a captain wrapping up a job.",
+      "Plain Code chats now get the full rich treatment too: tables, diagrams, `charts` and math whenever they beat a wall of text. And html previews finally show their real styling instead of bare unstyled pages.",
+    ],
+  },
+  {
+    version: "0.141.0",
+    date: "2026-12-08",
+    items: [
+      "Meet `Play`, a whole new way to work, first on the rail. Start a channel, add your projects, and talk to its captain, a little dot-matrix critter with a name of its own. It never touches your code: it hands each job to a fresh `coder` in that project, reads every answer, and decides what happens next, and every reply links straight to the work. It keeps an eye on your CI and pull requests too, and anything risky like a `push`, a merge or a new package always stops for your one-click `Approve`, whatever the job said. Ask for a page and it previews right in the chat, safely sandboxed.",
+      "Replies got a serious glow-up. Ask about numbers and GG draws a real `chart` right in the chat, math lands as clean typeset formulas, and every code block now shows line numbers, wraps long lines on request and copies in one click.",
+      "Type `$` in the message box to pick any skill by name. It drops in as a chip right next to your files, and GG puts it to work the moment you hit send.",
+      "GG's questions now pop up right at the top of the message box with every option ready, so answering takes one click or one number key.",
+      "A fresh coat of paint everywhere: crisp new icons, a proper icon for every `file type`, and tool calls that tuck into tidy blocks with a one-line summary, so even long runs stay easy to follow.",
+    ],
+  },
+  {
+    version: "0.140.0",
+    date: "2026-12-07",
+    items: [
+      "Ask GG to diagram something and it now draws it right in the chat. Flowcharts and `sequence diagrams` land as crisp ASCII art that sweeps in from dust, spreads across the full panel so wide ones fit, and lights up whatever box you hover. Need the code behind it? `source` and `copy` sit right underneath.",
+    ],
+  },
+  {
+    version: "0.139.2",
+    date: "2026-12-06",
+    items: [
+      "Switching sessions and modes is rock solid now. I stopped the whole screen from jumping around when you hop between chats. Your `Readouts` rail and status line stay put, the `Version` label is there from the first frame, and each mode's list is already waiting in the sidebar, so `Code`, `Chat` and `Motion` just snap into place. Panels stay open and responsive while the next session loads.",
+    ],
+  },
+  {
+    version: "0.139.1",
+    date: "2026-12-06",
+    items: [
+      "Your sidebar loads way faster and stays tidy. I taught GG to skip the hundreds of throwaway temp and test folders it used to dig through and to remember what it already read, so your projects pop right in. Projects you haven't touched in `30 days` step aside unless you pin them, and opening a session no longer bumps it out of place or relabels it `now` before it actually does anything.",
+      "Switching projects is calm now. Your chat simply fades in right where it lands instead of flashing a placeholder, and the `Ship` button and project health badge hold steady while you hop around instead of blinking out and back.",
+      "New tools show up without a restart. Hand-edit your `mcp.json` or add a fresh skill, and every open session picks it up on the very next message, in Code, Chat and Motion alike. Closing a window also shuts down any tool server that was still starting up, so nothing lingers in the background.",
+      "Long chats hold together better. After GG compacts a conversation, reopening it picks up the same live session instead of splitting your history in two, and the last reply you saw stays right there. `Live Preview` also catches files dropped into brand new folders the moment they land.",
+    ],
+  },
+  {
+    version: "0.139.0",
+    date: "2026-12-06",
+    items: [
+      "Sessions open in a blink. I start reading a chat the moment your pointer lands on it, so a click puts it on screen in about `40 ms`, already sitting at the right spot with zero jumping. Launching got the same treatment: your last chat is back in about `half a second`, twice as fast as before.",
+      "Replies now stream in butter smooth. I hunted down a hidden hitch that froze the whole window every time a reply started or finished, and it got worse the longer your chat grew. Now it's `0` dropped frames, and scrolling up to read while GG is still writing holds perfectly still.",
+      "The sidebar is calm and steady. Rows glide when they move and fade out when they leave, switching modes fades the list in instead of snapping, every working spinner turns in step, and nothing redraws while you're just sitting there.",
+      "Started a new session and wandered off before typing? It now stays at the top of its project with your draft right where you left it, and you can `Close` it from the right-click menu whenever you're done.",
+      "GG Coder has a new eye for design. The `ui-design` skill checks color, contrast and the tired look-alike styles AI apps keep shipping, so the interfaces it builds for you look crafted, not generated.",
+    ],
+  },
+  {
+    version: "0.138.0",
+    date: "2026-12-05",
+    items: [
+      "Your sidebar finally keeps up with you. A new `Now` section gathers everything live across every project: what needs you, what's working, and what finished while you were away. Every session shows its status in plain words on a second line, projects show just their last two days, and sleepy ones tuck themselves into `Quiet`. Sessions glide into place as they change, and the one you're in never jumps out from under you.",
+      "Hopping between sessions is instant now. I keep your last `5` chats ready, so switching back shows them immediately, and the loading placeholder only appears when something is genuinely slow.",
+      "The mode buttons on the rail take you straight back to the session you were last in, and a little dot tells you when something finished there while you weren't looking.",
+      "Starting fresh takes one step: hit `New` beside Projects, give it a name, and I create the folder and open a session in it.",
+    ],
+  },
+  {
+    version: "0.137.0",
+    date: "2026-12-05",
+    items: [
+      "No more losing work to a stray `⌘Q`. On a Mac you now hold it for `1.5 seconds` while GG forms out of coral dust and a bar fills up. Let go early and everything stays open, and if agents are still working I tell you how many before you commit.",
+      "Closing things is safe and forgiving now. If an agent is still working, I ask before a window closes or the app quits and show you exactly what would stop. On a Mac, `⌘W` on your last window just tucks it away, and `⌘⇧T` brings back the window you just closed, right at its session.",
+      "The launch screen now wears the same soft grey as the rest of the app, so opening GG Coder flows straight in with no darker flash.",
+    ],
+  },
+  {
+    version: "0.136.2",
+    date: "2026-12-05",
+    items: [
+      "Opening a session now feels buttery. Your chat lands once, already sitting at your newest message, with no little hop or slide after it appears. Quick switches skip the placeholder entirely, and the last reply's time stays crisp above the message box instead of hiding under the frost.",
+    ],
+  },
+  {
+    version: "0.136.1",
+    date: "2026-12-04",
+    items: [
+      "Your send key finally has a pulse. The pixel arrow fills up as you type, shoots out of the key with a coral trail the moment you hit send, and folds into the `Stop` square while I work. `Enhance` got the same treatment: it decodes into view, scrambles its letters when you hover, and shimmers while it rewrites your prompt.",
+      "The sidebar got a cleaner top. The `GG Coder` name now sits right beside the sidebar toggle in every layout, and session search is always open as a quiet `Search` field lined up with the `+`, so finding an old chat is just a click and a few letters.",
+    ],
+  },
+  {
+    version: "0.136.0",
+    date: "2026-12-04",
+    items: [
+      "The whole app got a pixel makeover. Every icon, from the rail to the composer, menus and toasts, is now drawn in crisp square pixels to match the ASCII look, and the sidebar's title is set in `pixel` letters with a coral shimmer running through it.",
+      "Starting fresh is one click from anywhere. A `+` now sits at the top of the left rail and turns into `New chat`, `New goal` or `New video` to match the mode you are in, which hands the sidebar back to your actual sessions.",
+      "Hover hints finally look the part. Your plan usage, branch, model and level now show a bold headline over a softer detail line instead of one cramped sentence, and the usage ring became a little `░▓` meter with the exact percent right on it.",
+    ],
+  },
+  {
+    version: "0.135.0",
+    date: "2026-12-04",
+    items: [
+      "Committing is one click again. The `Commit` key now drops a small menu: `Review & commit` hands it to GG to run your checks, review the changes and push, or you can commit and push straight away. Leave the message blank and I write it for you after you press, so there is no more waiting on a dialog.",
+      "GG Coder is lighter on your machine. Commands left running after a crash or a force quit are now cleaned up for you, a closed side panel stops animating in the background, and every sub-agent starts faster on about `40%` less memory.",
+      "Switching back to a session picks up exactly where it stood: run time, tokens, the current step and plan progress all come back. A run you stopped now says how, like `You stopped this run with Esc`.",
+      "Text fields across the app got the message box's calm look: a soft dark well with no outline, and a quiet ring only when you click in.",
+    ],
+  },
+  {
     version: "0.134.0",
     date: "2026-12-04",
     items: [

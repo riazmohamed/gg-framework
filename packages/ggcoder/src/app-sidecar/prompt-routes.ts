@@ -27,7 +27,7 @@ import {
   livePreviewChip,
   parseLivePreviewMeta,
 } from "@abukhaled/gg-engine/internal/core/live-preview.js";
-import type { SlashCommandInfo } from "@abukhaled/gg-protocol";
+import type { SkillInfo, SlashCommandInfo } from "@abukhaled/gg-protocol";
 
 /**
  * Count a sent prompt toward trophies: a slash command (and whether it's the
@@ -111,6 +111,13 @@ export function handlePromptRoutes(
         }));
       json(res, 200, { commands: [...builtins, ...custom] });
     })();
+    return true;
+  }
+
+  if (method === "GET" && url === "/skills") {
+    // The `$` picker in the message box: skills the agent can load by name.
+    const skills: SkillInfo[] = ctx.session.getSkills();
+    json(res, 200, { skills });
     return true;
   }
 
