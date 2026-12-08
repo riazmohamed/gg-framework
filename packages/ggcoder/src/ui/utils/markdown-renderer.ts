@@ -6,6 +6,7 @@ import wrapAnsi from "wrap-ansi";
 import type { Theme } from "../theme/theme.js";
 import { convertLatexToUnicode } from "./latex-to-unicode.js";
 import { renderAnsiTable } from "./markdown-table.js";
+import { renderMermaidToAnsi } from "./mermaid-terminal.js";
 import { stripUnsafeCharacters } from "./text-utils.js";
 
 const EMPTY_RENDER_LINE = "";
@@ -282,8 +283,21 @@ export function renderMarkdownToAnsiLines({
     addLines(wrapAnsiMarkdownLine(renderInlineMarkdownToAnsi(rawLine, theme, defaultColor), width));
   };
 
-  const addCodeBlock = (content: readonly string[]): void => {
+  const addCodeBlock = (content: readonly string[], closed = true): void => {
     const maxWidth = Math.max(1, width - 1);
+    // A finished mermaid fence draws as box art; one still streaming stays source.
+    if (closed && codeBlockLang?.toLowerCase() === "mermaid") {
+      const drawn = renderMermaidToAnsi(content, maxWidth, theme);
+      if (drawn.lines) {
+        addLines(drawn.lines);
+        return;
+      }
+      if (drawn.note) {
+        addLines(renderMarkdownCodeBlockToAnsi({ content, language: null, maxWidth, theme }));
+        addLines([colorize(drawn.note, theme.textMuted)]);
+        return;
+      }
+    }
     if (isPending && availableTerminalHeight !== undefined) {
       const minLinesForMessage = 1;
       const reservedLines = 2;
@@ -456,7 +470,7 @@ export function renderMarkdownToAnsiLines({
     }
   });
 
-  if (inCodeBlock) addCodeBlock(codeBlockContent);
+  if (inCodeBlock) addCodeBlock(codeBlockContent, false);
   if (inTable) flushTable();
 
   return output;

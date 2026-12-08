@@ -72,3 +72,34 @@ describe("renderMarkdownToAnsiLines tables", () => {
     expect(lines.some((line) => line.includes("generating more"))).toBe(false);
   });
 });
+
+describe("renderMarkdownToAnsiLines mermaid", () => {
+  const FLOW = "```mermaid\nflowchart TD\n  A[Start] --> B[Build]\n  B --> C[Ship]\n```";
+
+  it("draws a finished flowchart as box art instead of source", () => {
+    const lines = renderPlain(FLOW);
+    const text = lines.join("\n");
+    expect(text).toContain("Start");
+    expect(text).toContain("Ship");
+    expect(text).not.toContain("flowchart TD");
+    expect(text).toMatch(/[┌╭]/);
+  });
+
+  it("keeps a fence that is still streaming as source", () => {
+    const lines = renderPlain(FLOW.slice(0, -3), { isPending: true });
+    expect(lines.join("\n")).toContain("flowchart TD");
+  });
+
+  it("leaves kinds it doesn't draw as a code block", () => {
+    const lines = renderPlain('```mermaid\npie title Pets\n  "Dogs" : 3\n```');
+    expect(lines.join("\n")).toContain("pie title Pets");
+  });
+
+  it("shows the source with a note when the diagram is wider than the terminal", () => {
+    const LR =
+      "```mermaid\nflowchart LR\n  A[Collect the inputs] --> B[Validate every field] --> C[Save the record]\n```";
+    const wide = renderMarkdownToAnsiLines({ text: LR, theme, width: 10 }).map((l) => stripAnsi(l));
+    expect(wide[0]).toContain("flow");
+    expect(wide.join("\n")).toContain("too wide");
+  });
+});
