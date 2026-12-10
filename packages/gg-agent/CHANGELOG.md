@@ -1,5 +1,48 @@
 # @kenkaiiii/gg-agent
 
+## 7.13.3
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.13.3
+
+## 7.13.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.13.2
+
+## 7.13.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.13.1
+
+## 7.13.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.13.0
+
+## 7.12.0
+
+### Patch Changes
+
+- Updated dependencies [b6d2b90]
+  - @kenkaiiii/gg-ai@7.12.0
+
+## 7.11.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.11.0
+
+## 7.10.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.10.0
+
 ## 7.9.1
 
 ### Patch Changes

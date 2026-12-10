@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMcpAddCommand } from "./parse-add-command.js";
+import { parseMcpAddCommand, tokenize } from "./parse-add-command.js";
 
 describe("parseMcpAddCommand", () => {
   it("parses an http server (Notion docs example)", () => {
@@ -198,5 +198,42 @@ describe("ogcoder branch", () => {
       transport: "http",
       headers: { Authorization: "Bearer mcp-tok" },
     });
+  });
+});
+
+describe("tokenize keeps Windows paths", () => {
+  const bat = "C:\\Users\\Ken\\AppData\\Local\\Roblox\\mcp.bat";
+
+  it("keeps backslashes in an unquoted path", () => {
+    expect(tokenize(`claude mcp add roblox -- ${bat} --stdio`)).toEqual({
+      ok: true,
+      value: ["claude", "mcp", "add", "roblox", "--", bat, "--stdio"],
+    });
+  });
+
+  it("keeps backslashes in double- and single-quoted paths", () => {
+    const spaced = "C:\\Program Files\\Roblox\\mcp.bat";
+    expect(tokenize(`x "${spaced}"`)).toEqual({ ok: true, value: ["x", spaced] });
+    expect(tokenize(`x '${spaced}'`)).toEqual({ ok: true, value: ["x", spaced] });
+  });
+
+  it("keeps a UNC path", () => {
+    expect(tokenize("x \\\\server\\share\\mcp.exe")).toEqual({
+      ok: true,
+      value: ["x", "\\\\server\\share\\mcp.exe"],
+    });
+  });
+
+  it("still escapes shell-special characters", () => {
+    expect(tokenize("node my\\ server.js \\$HOME a\\\\b")).toEqual({
+      ok: true,
+      value: ["node", "my server.js", "$HOME", "a\\b"],
+    });
+    expect(tokenize('"say \\"hi\\""')).toEqual({ ok: true, value: ['say "hi"'] });
+  });
+
+  it("parses the Roblox add line with its path intact", () => {
+    const r = parseMcpAddCommand(`claude mcp add roblox -- "${bat}" --stdio`);
+    expect(r.ok && r.value.config).toEqual({ name: "roblox", command: bat, args: ["--stdio"] });
   });
 });

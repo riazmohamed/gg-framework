@@ -1,4 +1,3 @@
-import React from "react";
 import type { Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 import type { ContextWindowOptions } from "@abukhaled/gg-core";
 import type { ThemeName } from "../theme/theme.js";

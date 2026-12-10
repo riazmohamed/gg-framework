@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Text, useInput } from "ink";
 import type { AskUserPrompt } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 import { useTheme } from "../theme/theme.js";

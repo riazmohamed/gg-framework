@@ -1,4 +1,5 @@
 import type { AskQuestion, AskUserResult } from "@abukhaled/gg-engine/internal/core/ask-user.js";
+import type { AgentStream } from "./agent-stream.js";
 import type http from "node:http";
 import type { AgentSession } from "@abukhaled/gg-engine/internal/core/agent-session.js";
 import type { ChatAgentId } from "../chat-agents/index.js";
@@ -38,6 +39,8 @@ export interface SessionContext {
     method: string,
   ) => void;
   dispose: () => Promise<void>;
+  /** Live view of the agent's browser or device (absent in sessions without one). */
+  agentStream?: AgentStream;
   /** Synchronously stop this context's background commands (all its sessions). */
   stopBackgroundProcesses: () => void;
   /** Working right now: a run in progress, or a worker still on a task. */

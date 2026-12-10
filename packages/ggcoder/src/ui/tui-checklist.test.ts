@@ -36,7 +36,12 @@ function row(index: number, patch: Partial<ChecklistSnapshotRow> = {}): Checklis
 }
 
 function checklist(items: ChecklistSnapshotRow[]) {
-  const snapshot: ChecklistSnapshot = { staleAfterDays: 30, detectionWarnings: [], items };
+  const snapshot: ChecklistSnapshot = {
+    staleAfterDays: 30,
+    detectionWarnings: [],
+    knowledgeOff: false,
+    items,
+  };
   const sendPrompt = vi.fn(async () => null);
   const command = createChecklistCommand({
     cwd: () => "/repo",
