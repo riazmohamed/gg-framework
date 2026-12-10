@@ -31,6 +31,7 @@ import {
   type McpServerRow,
 } from "../ui/mcp.js";
 import { CLI_VERSION, clearVisibleScreen, requireInteractiveTTY } from "./shared.js";
+import { mcpImport, parseMcpImportArgs } from "./mcp-import.js";
 
 const dim = chalk.hex(C.dim);
 const primary = chalk.hex(C.primary);
@@ -67,6 +68,10 @@ export async function runMcp(): Promise<void> {
       await runAdd(sub, rest, cwd);
       return;
     }
+    if (sub === "import") {
+      await runImport(rest, cwd);
+      return;
+    }
     if (sub) {
       process.stderr.write(`Unknown mcp subcommand: ${sub}\n`);
       printMcpHelp();
@@ -91,6 +96,10 @@ Usage:
   ggcoder mcp add <args…>                  Add a server (claude-compatible grammar)
   ggcoder mcp add-json <name> '<json>'     Add a server from Claude-style JSON
   ggcoder mcp remove <name> [--scope s]    Remove a server
+  ggcoder mcp import [names… | --all] [--scope s]
+                                           Import servers other apps have (Claude Code,
+                                           Claude Desktop, Cursor, Windsurf, VS Code, Gemini CLI);
+                                           with no names, list them
 
 Add examples:
   ggcoder mcp add --transport http notion https://mcp.notion.com/mcp
@@ -301,6 +310,44 @@ async function runAdd(sub: "add" | "add-json", rest: string[], cwd: string): Pro
     console.log(dim("  Use --scope global to add it for all sessions instead."));
   }
   console.log(dim("  Restart ggcoder to load the new server."));
+}
+
+async function runImport(rest: string[], cwd: string): Promise<void> {
+  const args = parseMcpImportArgs(rest);
+  if ("error" in args) {
+    process.stderr.write(bad(`✗ ${args.error}\n`));
+    process.exit(1);
+  }
+  const outcome = await mcpImport(args, cwd);
+  if (outcome.kind === "list") {
+    if (outcome.rows.length === 0) {
+      console.log(dim("No other app on this computer has MCP servers set up."));
+      return;
+    }
+    for (const row of outcome.rows) {
+      const mark = row.added ? good("✓ added") : dim("not added");
+      console.log(
+        `${primary(row.name)} ${dim(`(${row.apps.join(", ")})`)}  ${mark}\n  ${dim(transportSummary(row.server.config))}`,
+      );
+    }
+    console.log(dim("\nImport with: ogcoder mcp import <name…> or --all [--scope project]"));
+    return;
+  }
+  if (outcome.results.length === 0) {
+    console.log(dim("Nothing to import: every server other apps have is already added."));
+    return;
+  }
+  let failed = false;
+  for (const r of outcome.results) {
+    if (r.ok) console.log(good(`✓ Imported "${r.name}"`) + dim(` from ${r.apps!.join(", ")}`));
+    else {
+      failed = true;
+      console.log(bad(`✗ ${r.name}: ${r.error}`));
+    }
+  }
+  const file = outcome.scope === "global" ? globalMcpPath() : projectMcpPath(cwd);
+  console.log(dim(`  Saved to ${file}. Open sessions load it before the next message.`));
+  if (failed) process.exitCode = 1;
 }
 
 async function probeServer(
