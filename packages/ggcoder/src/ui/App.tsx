@@ -2535,7 +2535,8 @@ export function App(props: AppProps) {
         modelInfo?.provider,
       );
 
-      // Cold prompt cache: warn once per lapse before a big full-price re-read.
+      // Cold prompt cache: note once per lapse that this send re-reads the
+      // prompt at full price. The message still goes out on this Enter.
       if (!agentLoop.isRunning && inputImages.length === 0) {
         const expiry = assessTuiCacheExpiry(
           {
@@ -2552,8 +2553,6 @@ export function App(props: AppProps) {
         if (expiry && warning && cacheWarnedKeyRef.current !== cacheExpiryKey(expiry)) {
           cacheWarnedKeyRef.current = cacheExpiryKey(expiry);
           setLiveItems((prev) => [...prev, { kind: "info", text: warning, id: getId() }]);
-          setComposerInject({ text: input, nonce: nextIdRef.current++ });
-          return;
         }
       }
 

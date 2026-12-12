@@ -38,7 +38,7 @@ export function assessTuiCacheExpiry(
   });
 }
 
-/** One key per lapse, so the warning shows once and a second Enter sends. */
+/** One key per lapse, so the note shows once per lapse. */
 export function cacheExpiryKey(status: CacheExpiryStatus): string {
   return `${status.provider}:${status.lastRequestAt ?? "unknown"}:${status.reason ?? ""}`;
 }
@@ -56,22 +56,22 @@ function tokens(n: number): string {
 }
 
 /**
- * The desktop's cold-cache strip as one line: why the prompt cache is cold, the
- * size of the full-price re-read, and the two ways forward. Null when the
- * lapse is not worth interrupting for (`notable` is false).
+ * A one-line note, shown as the message goes out, saying why this request
+ * re-read the prompt at full price. It never holds the send: a second Enter
+ * was easy to miss, and pew2's iTerm mirror types Enter once. Null when the
+ * lapse is not worth a note (`notable` is false) or the chat was just resumed,
+ * where every first message re-reads and the note says nothing new.
  */
 export function cacheExpiryWarning(status: CacheExpiryStatus | null, now: number): string | null {
-  if (!status?.notable) return null;
+  if (!status?.notable || status.reason === "age_unknown") return null;
   const verb = status.confidence === "may_be_cold" ? "may have expired" : "expired";
   const when = status.expiresAt ? ` ${ago(now - status.expiresAt)} ago` : "";
   const lead =
     status.reason === "identity_changed"
       ? "The model changed since the last request, so the prompt cache can't be reused."
-      : status.reason === "age_unknown"
-        ? "This chat has no warm prompt cache yet (it was resumed or reset)."
-        : `The prompt cache ${verb}${when}.`;
+      : `The prompt cache ${verb}${when}.`;
   return (
-    `${lead} Sending re-reads ${tokens(status.prefixTokens)} tokens at full price. ` +
-    "Press Enter again to send anyway, or run /compact first."
+    `${lead} This message re-reads ${tokens(status.prefixTokens)} tokens at full price. ` +
+    "Run /compact before the next long pause to make that cheaper."
   );
 }

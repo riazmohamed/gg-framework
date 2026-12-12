@@ -24,12 +24,12 @@ describe("TUI cold-cache warning", () => {
     const now = t0 + 17 * MIN;
     const status = assessTuiCacheExpiry(route, cacheTouchFor(route, t0), 120_000, true, now);
     expect(cacheExpiryWarning(status, now)).toBe(
-      "The prompt cache expired 12m ago. Sending re-reads ~120k tokens at full price. " +
-        "Press Enter again to send anyway, or run /compact first.",
+      "The prompt cache expired 12m ago. This message re-reads ~120k tokens at full price. " +
+        "Run /compact before the next long pause to make that cheaper.",
     );
   });
 
-  it("explains a model switch and a resumed chat", () => {
+  it("explains a model switch and stays quiet on a resumed chat", () => {
     const touch = cacheTouchFor(route, t0);
     const switched = { ...route, model: "claude-haiku-5-5" };
     expect(
@@ -37,7 +37,7 @@ describe("TUI cold-cache warning", () => {
     ).toContain("The model changed");
     expect(
       cacheExpiryWarning(assessTuiCacheExpiry(route, null, 2_500_000, true, t0), t0),
-    ).toContain("no warm prompt cache yet");
+    ).toBeNull();
     expect(assessTuiCacheExpiry(route, null, 200_000, false, t0)).toBeNull();
   });
 
