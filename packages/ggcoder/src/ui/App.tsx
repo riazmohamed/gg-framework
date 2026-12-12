@@ -232,6 +232,7 @@ import type { KeepAwake } from "@abukhaled/gg-engine/internal/core/keep-awake.js
 import { type TuiSafetyWatch } from "./safety-watch.js";
 import { createUsageCommand } from "./tui-usage.js";
 import { createGitCommand } from "./tui-git.js";
+import { createTldrCommand } from "./tui-tldr.js";
 import { paidSwitchHint, unconfirmedPaidSwitch } from "./paid-model-switch.js";
 import { createImportCommand } from "./tui-import.js";
 import { createEnhanceCommand, type EnhanceRoute } from "./tui-enhance.js";
@@ -2190,6 +2191,7 @@ export function App(props: AppProps) {
         }),
         createUsageCommand(() => usageServiceRef.current?.subscriptionUsage ?? null),
         createGitCommand({ cwd: () => cwdRef.current }),
+        createTldrCommand({ messages: () => messagesRef.current }),
         createImportCommand({
           sessionsDir: props.sessionsDir,
           cwd: () => cwdRef.current,
