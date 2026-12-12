@@ -75,7 +75,7 @@ describe("play routes", () => {
     });
 
   it("leaves other routes alone", async () => {
-    expect((await call("GET", "/progress")).status).toBe(418);
+    expect((await call("GET", "/checklist")).status).toBe(418);
   });
 
   it("answers a Play session's question, and only a Play session's", async () => {
@@ -361,6 +361,47 @@ describe("play routes", () => {
       { project: site, sessionPath: null, title: "New page", status: "working", queued: 0 },
     ]);
     expect(state.channels[0]?.status).toBe("working");
+  });
+
+  // Regression: a coder approved after its question's deadline ran on, gone from the sidebar.
+  it("keeps a coder whose job ended while its session still runs or asks", async () => {
+    await call("POST", "/play/channels", { name: "Crew" });
+    await addChannelFolder(playRoot(tmp), "crew", project);
+    const t = path.join(tmp, "t.jsonl");
+    await recordJob(playRoot(tmp), "crew", {
+      project,
+      sessionPath: t,
+      title: "Install deps",
+      startedAt: "x",
+    });
+    let busy = false;
+    let asks: { id: string; questions: (typeof QUESTION)[] }[] = [
+      { id: "a1", questions: [QUESTION] },
+    ];
+    live.push({
+      id: "t1",
+      sessionPath: () => t,
+      isBusy: () => busy,
+      // Past its deadline the question is still open, but no longer awaited.
+      awaitsUser: () => false,
+      playChannelId: "crew",
+      playProject: project,
+      openAsks: () => asks,
+      answerAsk: () => true,
+    });
+    const coder = { project, sessionPath: t, title: "Install deps", queued: 0 };
+    let state = await buildPlayState(deps);
+    expect(state.channels[0]?.coders).toEqual([{ ...coder, status: "asking" }]);
+    expect(state.requests[0]?.project).toBe(project);
+    // Approved late: the coder runs on outside its job.
+    asks = [];
+    busy = true;
+    state = await buildPlayState(deps);
+    expect(state.channels[0]?.coders).toEqual([{ ...coder, status: "working" }]);
+    expect(state.channels[0]?.status).toBe("working");
+    busy = false;
+    state = await buildPlayState(deps);
+    expect(state.channels[0]?.coders).toEqual([]);
   });
 
   it("lists a channel's memory with the shared facts, deletes entries and drops it with the channel", async () => {

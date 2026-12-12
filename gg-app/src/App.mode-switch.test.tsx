@@ -40,6 +40,7 @@ function openCodeSession(
     mode,
     provider: "anthropic",
     model: "claude-sonnet-4-6",
+    contextWindow: 200_000,
     running: false,
     ...(sessionPath ? { sessionPath } : {}),
   };
@@ -76,11 +77,11 @@ function openCodeSession(
 
 const rail = (name: string): HTMLElement =>
   within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name });
-// The session has finished opening (its state and Usage key are in), so the rail remembers it.
+// The session has finished opening (its state and context ring are in), so the rail remembers it.
 const sessionLoaded = (): Promise<void> =>
   waitFor(
     () => {
-      expect(screen.getByRole("button", { name: /^Context \d+% used/ })).toBeTruthy();
+      expect(screen.getByRole("meter", { name: "Context" })).toBeTruthy();
       expect(document.querySelector(".transcript-skeleton")).toBeNull();
     },
     { timeout: 5_000 },
@@ -90,6 +91,20 @@ const pickerShown = (): boolean =>
   screen.queryByRole("region", { name: "New goal" }) !== null;
 
 describe("switching modes over an open session", () => {
+  // Regression: only Play stayed lit; an open Code or Chat session lit nothing.
+  it("keeps the open session's mode lit on the rail", async () => {
+    openCodeSession();
+    render(<App />);
+    await screen.findByRole("button", { name: "More" });
+    await waitFor(() => expect(rail("Code").getAttribute("aria-current")).toBe("true"));
+    cleanup();
+    openCodeSession("chat");
+    render(<App />);
+    await screen.findByRole("button", { name: "More" });
+    await waitFor(() => expect(rail("Chat").getAttribute("aria-current")).toBe("true"));
+    expect(rail("Code").getAttribute("aria-current")).toBeNull();
+  });
+
   it("goes back to the open session when its own mode is picked again", async () => {
     openCodeSession();
     render(<App />);
@@ -131,8 +146,8 @@ describe("switching modes over an open session", () => {
     fireEvent.click(rail("Code"));
     await screen.findByRole("region", { name: "New session" });
 
-    const sections = screen.getByRole("navigation", { name: "Sections" });
-    fireEvent.click(within(sections).getByRole("button", { name: "New session" }));
+    const list = screen.getByRole("navigation", { name: "Sessions" });
+    fireEvent.click(within(list).getByRole("button", { name: "New session" }));
     expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
     expect(select).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
@@ -281,7 +296,28 @@ describe("an empty video", () => {
   });
 });
 
-describe("the rail's New goal key", () => {
+describe("Cmd/Ctrl+N", () => {
+  it("starts New in the sidebar's mode, and Shift opens a new window", async () => {
+    openCodeSession("chat");
+    const select = vi.spyOn(agent, "selectWorkspace").mockResolvedValue(undefined);
+    const win = vi.spyOn(agent, "newWindow").mockResolvedValue(undefined);
+    render(<App />);
+    await screen.findByRole("button", { name: "More" });
+    fireEvent.click(rail("Code"));
+    await screen.findByRole("region", { name: "New session" });
+
+    fireEvent.keyDown(window, { key: "n", metaKey: true });
+    expect(await screen.findByRole("region", { name: "New session" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+    expect(win).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "N", metaKey: true, shiftKey: true });
+    expect(win).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the list's New goal row", () => {
   it("opens the New goal page instead of a new session", async () => {
     openCodeSession();
     const select = vi.spyOn(agent, "selectWorkspace").mockResolvedValue(undefined);
@@ -290,8 +326,8 @@ describe("the rail's New goal key", () => {
     fireEvent.click(rail("Goal"));
     await screen.findByRole("region", { name: "New goal" });
 
-    const sections = screen.getByRole("navigation", { name: "Sections" });
-    fireEvent.click(await within(sections).findByRole("button", { name: "New goal" }));
+    const list = screen.getByRole("navigation", { name: "Sessions" });
+    fireEvent.click(await within(list).findByRole("button", { name: "New goal" }));
     expect(await screen.findByRole("region", { name: "New goal" })).toBeTruthy();
     expect(select).not.toHaveBeenCalled();
   });

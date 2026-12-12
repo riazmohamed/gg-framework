@@ -23,6 +23,11 @@ export interface RecentSession {
   lastActiveDisplay: string;
   /** Last activity as epoch ms. Absent from older sidecars. */
   lastActiveMs?: number;
+  /**
+   * When it was started, as epoch ms (a continued conversation's newest
+   * checkpoint). Absent from older sidecars and foreign stores.
+   */
+  createdMs?: number;
   messageCount: number;
   /**
    * Which store this row came from. Absent means `ggcoder` — a session that is
@@ -38,4 +43,6 @@ export interface RecentSession {
    * Absent when it has never run.
    */
   lastRun?: "completed" | "failed" | "aborted" | "unverified" | "unfinished";
+  /** The branch of the GG-made worktree it works in; absent for the project's own folder. */
+  branch?: string;
 }

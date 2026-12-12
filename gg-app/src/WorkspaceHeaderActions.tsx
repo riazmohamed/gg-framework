@@ -1,4 +1,6 @@
+import { useId } from "react";
 import type { ProjectTask, WorkspaceMode } from "./agent";
+import { PopCritter, critterById } from "./PopCritter";
 import { WindowLayoutButton } from "./WindowLayoutButton";
 import { describeTally, tallyParts, type GoalRunState, type GoalTally } from "./goal-progress";
 import { StatusGlyph, type SessionStatus } from "./StatusGlyph";
@@ -94,7 +96,6 @@ export function TitleBarActions({
   goalTally = null,
   goalState = "stopped",
   onGoalPauseChange,
-  xpChips,
   running,
   needsGitInit,
   onInitGit,
@@ -108,8 +109,6 @@ export function TitleBarActions({
   goalTally?: GoalTally | null;
   goalState?: GoalRunState;
   onGoalPauseChange?: (paused: boolean) => void;
-  /** XP gains float up from the title bar for a moment. */
-  xpChips: Array<{ id: string; label: string }>;
   running: boolean;
   needsGitInit: boolean;
   onInitGit: () => void;
@@ -117,7 +116,6 @@ export function TitleBarActions({
   shipKey: React.ReactNode;
   /** Code windows: the preview panel's key, left of the ship key, and where its page tools go. */
   liveKey?: React.ComponentProps<typeof LiveKey> & {
-    onToolsHost?: (el: HTMLElement | null) => void;
     /** The panel shows, and its head carries the key: none here. */
     inPanel?: boolean;
   };
@@ -128,29 +126,18 @@ export function TitleBarActions({
   };
 }): React.ReactElement {
   const showGit = workspaceMode === "code" || isGoal;
-  const { onToolsHost, inPanel = false, ...liveKeyProps } = liveKey ?? {};
+  const { inPanel = false, ...liveKeyProps } = liveKey ?? {};
   const { inPanel: mapInPanel = false, ...mapKeyProps } = mapKey ?? {};
   return (
     <>
-      <div className="rank-xp-chip-layer" aria-hidden="true">
-        {xpChips.map((chip) => (
-          <span className="rank-xp-chip" key={chip.id}>
-            {chip.label}
-          </span>
-        ))}
-      </div>
       {isGoal && goalTally && (
         <GoalReadout tally={goalTally} state={goalState} onPauseChange={onGoalPauseChange} />
       )}
       {mapKey && !isGoal && !mapInPanel && (
         <MapKey {...(mapKeyProps as React.ComponentProps<typeof MapKey>)} />
       )}
-      {liveKey && !isGoal && (
-        <>
-          {!inPanel && <LiveKey {...(liveKeyProps as React.ComponentProps<typeof LiveKey>)} />}
-          {/* The open panel's key and tools land here while the title row runs across the window. */}
-          <div className="pv-tools-host" ref={onToolsHost} />
-        </>
+      {liveKey && !isGoal && !inPanel && (
+        <LiveKey {...(liveKeyProps as React.ComponentProps<typeof LiveKey>)} />
       )}
       {showGit &&
         (needsGitInit && !isGoal ? (
@@ -228,6 +215,107 @@ function GoalReadout({
   );
 }
 
+/** One of GG's own tools: its critter, what it does and its switch. */
+function ToolSwitch({
+  critter,
+  name,
+  detail,
+  title,
+  on,
+  disabled = false,
+  onChange,
+}: {
+  /** A critter id: each tool keeps its own. */
+  critter: string;
+  name: string;
+  detail: string;
+  title: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}): React.ReactElement {
+  const id = useId();
+  return (
+    <button
+      type="button"
+      className="pop-item tool-switch"
+      role="switch"
+      aria-checked={on}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={`${id}-detail`}
+      disabled={disabled}
+      title={title}
+      onClick={() => onChange(!on)}
+    >
+      {/* Up and about while its tool is on; resting, dimmed, while it is off. */}
+      <PopCritter critter={critterById(critter)} pose={on ? "busy" : "waiting"} size={22} />
+      <span className="pop-item-text">
+        <span id={`${id}-name`} className="pop-item-main">
+          {name}
+        </span>
+        <span id={`${id}-detail`} className="pop-item-meta">
+          {detail}
+        </span>
+      </span>
+      <span className="key-switch" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** The deck's Tools popover: GG's own switches, in a Code window. */
+export function DeckSwitches({
+  running,
+  autopilot,
+  autopilotReviewing,
+  onAutopilotChange,
+  tldr,
+  onTldrChange,
+  doubleCheck,
+  onDoubleCheckChange,
+}: {
+  running: boolean;
+  autopilot: boolean;
+  autopilotReviewing: boolean;
+  onAutopilotChange: (next: boolean) => void;
+  /** TLDR mode: app-wide, so every Code window's switch follows it. */
+  tldr: boolean;
+  onTldrChange: (next: boolean) => void;
+  /** Double-check: app-wide too; it never reaches the agent until it sends. */
+  doubleCheck: boolean;
+  onDoubleCheckChange: (next: boolean) => void;
+}): React.ReactElement {
+  return (
+    <>
+      <ToolSwitch
+        critter="robot"
+        name="Autopilot"
+        detail="Ken reviews the work after each run"
+        title="Autopilot: after each run, Ken reviews the work and GG continues if it needs changes"
+        on={autopilot}
+        disabled={running || autopilotReviewing}
+        onChange={onAutopilotChange}
+      />
+      <ToolSwitch
+        critter="fox"
+        name="TLDR"
+        detail="Replies say only what you need to know"
+        title="TLDR: GG's replies say only what you need to know, in every Code session"
+        on={tldr}
+        disabled={running}
+        onChange={onTldrChange}
+      />
+      <ToolSwitch
+        critter="owl"
+        name="Double-check"
+        detail="Empty Enter asks if everything is done"
+        title="Double-check: press Enter in an empty message box to ask GG if everything is clear and done, in every Code session"
+        on={doubleCheck}
+        onChange={onDoubleCheckChange}
+      />
+    </>
+  );
+}
+
 /**
  * The deck's ⋯ keypad: every tool that used to sit in the second header row.
  * Plain words, no icons; the label already says what each does.
@@ -235,11 +323,6 @@ function GoalReadout({
 export function DeckMenu({
   workspaceMode,
   isGoal = false,
-  running,
-  autopilot,
-  autopilotReviewing,
-  onAutopilotChange,
-  onNewSession,
   onOpenNotes,
   onOpenMemories,
   projectTasks,
@@ -248,7 +331,6 @@ export function DeckMenu({
   onOpenChecklist,
   onOpenLivePreview,
   livePreviewRunning = false,
-  onOpenFeatureMap,
   onOpenRadio,
   onOpenGoalSettings,
   onAddFolder,
@@ -256,16 +338,9 @@ export function DeckMenu({
   canExport = false,
   exporting = false,
   onExport,
-  onBack,
-  backLabel,
 }: {
   workspaceMode: WorkspaceMode;
   isGoal?: boolean;
-  running: boolean;
-  autopilot: boolean;
-  autopilotReviewing: boolean;
-  onAutopilotChange: (next: boolean) => void;
-  onNewSession: () => void;
   onOpenNotes: () => void;
   onOpenMemories: () => void;
   projectTasks: ProjectTask[];
@@ -275,8 +350,6 @@ export function DeckMenu({
   /** Code windows: open the project's running app in the browser, with the chat on it. */
   onOpenLivePreview?: () => void;
   livePreviewRunning?: boolean;
-  /** Code windows: open the Feature map panel. */
-  onOpenFeatureMap?: () => void;
   onOpenRadio: () => void;
   onOpenGoalSettings?: () => void;
   /** Code and Chat windows: add another folder GG can work in. */
@@ -287,44 +360,11 @@ export function DeckMenu({
   canExport?: boolean;
   exporting?: boolean;
   onExport?: () => void;
-  onBack: () => void;
-  backLabel: string;
 }): React.ReactElement {
   const pending = projectTasks.filter((t) => t.status !== "done").length;
   const code = workspaceMode === "code" && !isGoal;
   return (
     <>
-      {!isGoal && (
-        <button
-          type="button"
-          className="key"
-          disabled={running}
-          title={
-            workspaceMode === "chat"
-              ? "Start a new chat"
-              : workspaceMode === "motion"
-                ? "Start a new video session"
-                : "Start a new session for this project"
-          }
-          onClick={onNewSession}
-        >
-          {workspaceMode === "chat" ? "New chat" : "New session"}
-        </button>
-      )}
-      {code && (
-        <button
-          type="button"
-          className="key"
-          role="switch"
-          aria-checked={autopilot}
-          disabled={running || autopilotReviewing}
-          title="Autopilot: after each run, Ken reviews the work and GG continues if it needs changes"
-          onClick={() => onAutopilotChange(!autopilot)}
-        >
-          Autopilot
-          <span className="key-switch" aria-hidden="true" />
-        </button>
-      )}
       {code && (
         <button
           type="button"
@@ -350,16 +390,6 @@ export function DeckMenu({
               On
             </span>
           )}
-        </button>
-      )}
-      {code && onOpenFeatureMap && (
-        <button
-          type="button"
-          className="key"
-          title="See each feature of this project and what needs fixing in it"
-          onClick={onOpenFeatureMap}
-        >
-          Feature map
         </button>
       )}
       {onAddFolder && !isGoal && (workspaceMode === "code" || workspaceMode === "chat") && (
@@ -428,12 +458,6 @@ export function DeckMenu({
         </button>
       )}
       <WindowLayoutButton label="Arrange" />
-      {/* Chats, videos and goals are listed in the sidebar, so only code goes back. */}
-      {code && (
-        <button type="button" className="key" title={backLabel} onClick={onBack}>
-          All sessions
-        </button>
-      )}
     </>
   );
 }

@@ -18,7 +18,7 @@
 - Ken's and the Critters' model
 - Local models
 - Downloading from Hugging Face
-- Usage meter and Usage panel
+- Usage rings
 - Common questions
 
 How to connect AI providers in the GG Coder desktop app, choose a model and thinking level, use local models, and read your plan usage.
@@ -95,12 +95,15 @@ Click **Connect** (or **Manage**) on a provider's row to open its "Connect" wind
 
 ## The Model panel
 
-- In a session, the model button sits at the right end of the bar under the message box. It shows the model name, small rising bars for the thinking level, and "paid" when a paid fast model is on. Click it to open the **Model** panel in place of the message box.
-- Type in the search box (it reads "Search N models") to filter by model or provider name, for example "opus" or "kimi code". Use the arrow keys and Enter, or click. Escape clears the search, then closes the panel.
+- In a session, the model button sits at the right end of the bar under the message box. It shows the provider's logo, the model name, a small three-block gauge and the word for the thinking level (in a colour that rises from grey through blue to coral at Max), and "paid" when a paid fast model is on. In a narrow window the word goes first, then the model name; the logo and gauge stay.
+- Click it to open the Model panel. It floats just above the button (or below it, when there's no room above) and the message box stays usable under it. A click outside it or Escape closes it.
+- It opens small: your current model, then **Reasoning**. Click the current model, press the Up or Down arrow, or just start typing to open the full list: the provider logos (★ starred first), the search box and the models.
+- Type in the search box (it reads "Search N models") to filter by model or provider name, for example "opus" or "kimi code". Use the arrow keys and Enter, or click. Escape clears the search, then folds the list back to the small view, then closes the panel.
 - Models are grouped by provider, with the context size on the right. Only models from connected providers and local servers are listed.
 - Greyed-out rows can't be picked. They say why: "no tool calling", what your plan or keys are missing, or "main chat only".
 - You can't switch while the agent is working: "Can't switch models while the agent is working. Stop it or wait."
 - If models fail to load, the panel says "Couldn't load models from the agent. Reopen the project to try again."
+- A switch partway through a conversation leaves a quiet line in the chat, for example "Switched from Opus 5.5 to Sol 6.2", so you can see which model wrote what. It stays when you reopen the conversation.
 
 ## Does my model choice stick?
 
@@ -116,7 +119,7 @@ Click **Connect** (or **Manage**) on a provider's row to open its "Connect" wind
 
 ## Thinking levels
 
-- Thinking keys sit at the top of the Model panel: **Off** plus each level the current model supports, from **Minimal**, **Low**, **Medium**, **High**, **X-High** and **Max** (some OpenAI models also offer Ultra).
+- The **Reasoning** slider sits at the foot of the Model panel. Its notches are **Off** plus each level the current model supports, from **Minimal**, **Low**, **Medium**, **High**, **X-High** and **Max** (some OpenAI models also offer Ultra). Drag the knob, click a spot on the track, or focus it and use the arrow keys, Home and End. The fill behind the knob gets denser and brighter as the level rises.
 - The levels change with the model. When you switch to a model that doesn't support your level, thinking stays on at a level it does support; if thinking was off it stays off.
 - Thinking can't be changed while the agent is working. The choice is saved for the project like the model.
 
@@ -142,12 +145,13 @@ Click **Connect** (or **Manage**) on a provider's row to open its "Connect" wind
 - Progress is shown. **Hide** closes the window without stopping the download; **Cancel download** stops it.
 - When it finishes it says it is installed in Ollama and ready to pick. **Download another** starts a new search.
 
-## Usage meter and Usage panel
+## Usage rings
 
-- On a Claude sign-in or a Kimi Code plan key, the bottom of the session sidebar shows your plan usage, for example "5h usage 42%".
-- Claude figures update after each request, so they appear once you have sent one.
-- The context key in the bar under the message box shows how full the conversation is. Click it for the **Usage** panel: **Context**, the 5-hour window and **Week**, plus your level and trophies.
-- If usage can't be fetched, the last known figures stay up, marked as last known.
+- Two small rings sit at the right end of the bar under the message box, after the model name. Hover one, or Tab to it, for its card.
+- The plan ring shows on a Claude sign-in or a Kimi Code plan key. It fills to whichever limit is most used. Its card is headed with the plan (for example "Anthropic plan") and has a row per limit (5-hour and weekly): a bar, the percentage and when it resets ("Resets in 2h 14m"). It turns amber from 80% and red from 95%.
+- Claude figures update after each request, so the plan ring appears once you have sent one.
+- The context ring shows how full the conversation is: its card has **Context**, the percentage, the tokens used out of the model's window and how many are left. It turns amber from 75% and red from 90%.
+- If usage can't be fetched, the last known figures stay up, and the card says "Last known".
 
 ## Common questions
 
@@ -173,7 +177,7 @@ Q: Why can't I switch models?
 A: Models and thinking can't change while the agent is working. Stop it or wait for it to finish.
 
 Q: How do I change how hard the model thinks?
-A: Use the thinking keys at the top of the Model panel. The levels offered depend on the model.
+A: Click the model button under the message box and move the **Reasoning** slider at the foot of the panel. The levels offered depend on the model.
 
 Q: Can Ken use a different model from GG?
 A: Yes. In the Model panel choose the Ken target and pin a model, or "Follow GG" to match GG.
@@ -194,7 +198,7 @@ Q: How do I download a model from Hugging Face?
 A: Click **Browse** on the **Hugging Face** row, search, and click a result. It downloads into Ollama and then appears in the Model panel.
 
 Q: Where do I see how much of my plan I've used?
-A: The usage line at the bottom of the session sidebar (Claude sign-in or Kimi Code plan), or the **Usage** panel from the context key.
+A: Hover the plan ring at the right end of the bar under the message box (Claude sign-in or Kimi Code plan). Its card shows each limit and when it resets.
 
 Q: It says my old sign-in no longer works.
 A: Click **Reconnect** on the notice in **AI Providers** and connect again, or **Dismiss** to remove the dead sign-in.
