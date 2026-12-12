@@ -101,6 +101,7 @@ export function handleSessionRoutes(
       supportsVideo: getModel(st.model)?.supportsVideo ?? false,
       autopilot: ctx.autopilot,
       inbox: listInbox(inboxDir(ctx.paths.agentDir), ctx.cwd),
+      tldr: ctx.tldr,
       ...ctx.kenStatePayload(),
       ...ctx.footerExtras(),
     });
@@ -128,11 +129,6 @@ export function handleSessionRoutes(
       ctx.broadcast("inbox", { items });
       json(res, 200, { removed, items });
     });
-    return true;
-  }
-
-  if (method === "GET" && url === "/progress") {
-    json(res, 200, ctx.progress.snapshot());
     return true;
   }
 
@@ -234,6 +230,7 @@ export function handleSessionRoutes(
           supportedThinkingLevels: getSupportedThinkingLevels(st.provider, st.model),
           supportsVideo: getModel(st.model)?.supportsVideo ?? false,
           autopilot: ctx.autopilot,
+          tldr: ctx.tldr,
           ...ctx.kenStatePayload(),
           ...ctx.footerExtras(),
         },

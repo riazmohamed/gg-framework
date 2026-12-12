@@ -1,5 +1,68 @@
 # @kenkaiiii/gg-engine
 
+## 7.16.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.16.1
+- @kenkaiiii/gg-agent@7.16.1
+- @kenkaiiii/gg-core@7.16.1
+- @kenkaiiii/gg-protocol@7.16.1
+
+## 7.16.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.16.0
+- @kenkaiiii/gg-agent@7.16.0
+- @kenkaiiii/gg-core@7.16.0
+- @kenkaiiii/gg-protocol@7.16.0
+
+## 7.15.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.15.0
+- @kenkaiiii/gg-agent@7.15.0
+- @kenkaiiii/gg-core@7.15.0
+- @kenkaiiii/gg-protocol@7.15.0
+
+## 7.14.3
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.14.3
+- @kenkaiiii/gg-agent@7.14.3
+- @kenkaiiii/gg-core@7.14.3
+- @kenkaiiii/gg-protocol@7.14.3
+
+## 7.14.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.14.2
+- @kenkaiiii/gg-agent@7.14.2
+- @kenkaiiii/gg-core@7.14.2
+- @kenkaiiii/gg-protocol@7.14.2
+
+## 7.14.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.14.1
+- @kenkaiiii/gg-agent@7.14.1
+- @kenkaiiii/gg-core@7.14.1
+- @kenkaiiii/gg-protocol@7.14.1
+
+## 7.14.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@7.14.0
+- @kenkaiiii/gg-agent@7.14.0
+- @kenkaiiii/gg-core@7.14.0
+- @kenkaiiii/gg-protocol@7.14.0
+
 ## 7.13.3
 
 ### Patch Changes

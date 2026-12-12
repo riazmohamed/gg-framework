@@ -162,13 +162,8 @@
 .studio-main > .dock {
   --dock-rise: var(--space-12);
 }
+/* Blur only, no tint: a tint darker than the see-through panel read as a dark band. */
 .studio-main > .dock::before {
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--bg) 82%, transparent),
-    color-mix(in srgb, var(--bg) 60%, transparent) 70%,
-    transparent
-  );
   -webkit-backdrop-filter: blur(2px) saturate(140%);
   backdrop-filter: blur(2px) saturate(140%);
   -webkit-mask-image: linear-gradient(to top, rgb(0 0 0) 75%, transparent);
@@ -373,9 +368,128 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-/* A progress bar on a footer key (Fix all), and the context gauge. */
-.plan-steps-bar,
-.cbar {
+/* Usage rings: the plan's limits and the conversation's context, two quiet
+   12px gauges at the footer's right end (UsageRings.tsx). Each opens a small
+   card on hover (after a beat) or focus (at once). */
+.uring {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-12);
+  height: 28px;
+  border-radius: var(--radius-button);
+  color: var(--text-muted);
+  cursor: default;
+  outline: none;
+}
+.uring[data-tone="warn"] {
+  color: var(--warning);
+}
+.uring[data-tone="full"] {
+  color: var(--error);
+}
+.uring:focus-visible {
+  outline: 2px solid var(--bright);
+  outline-offset: -2px;
+}
+.uring-track,
+.uring-arc {
+  fill: none;
+  stroke-width: 2;
+}
+.uring-track {
+  stroke: var(--border-strong);
+}
+.uring-arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transition: stroke-dasharray var(--t-out);
+}
+.uring-card {
+  position: fixed;
+  z-index: var(--z-system);
+  display: grid;
+  gap: var(--space-3);
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-button);
+  background: var(--surface-3);
+  box-shadow: var(--shadow-md);
+  color: var(--bright);
+  font-family: var(--sans);
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  --enter-y: 3px;
+  animation: surface-in var(--dur-enter) var(--ease-out) backwards;
+}
+.uring-card-head,
+.uring-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-6);
+}
+.uring-card-head {
+  font-weight: 600;
+}
+.uring-card-foot,
+.uring-k,
+.uring-reset,
+.uring-stale {
+  color: var(--text-secondary);
+}
+.uring-stale {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.uring-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* One row per window; the columns line up across rows. */
+.uring-rows {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.uring-win {
+  display: contents;
+}
+.uring-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--border-strong);
+}
+.uring-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% * var(--p, 0) / 100);
+  border-radius: inherit;
+  background: var(--text-muted);
+}
+.uring-bar[data-tone="warn"]::before {
+  background: var(--warning);
+}
+.uring-bar[data-tone="full"]::before {
+  background: var(--error);
+}
+@media (prefers-reduced-motion: reduce) {
+  .uring-arc {
+    transition: none;
+  }
+  .uring-card {
+    animation: none;
+  }
+}
+
+/* A progress bar on a footer key (Fix all). */
+.plan-steps-bar {
   position: relative;
   flex: none;
   width: 48px;
@@ -385,8 +499,7 @@
   background: var(--well);
   box-shadow: inset 0 1px 1px var(--well-shadow);
 }
-.plan-steps-bar::before,
-.cbar::before {
+.plan-steps-bar::before {
   content: "";
   position: absolute;
   inset: 2px auto 2px 2px;
@@ -682,15 +795,6 @@
 .deck-rail .deck-flag {
   margin: 0 var(--space-2);
 }
-.ctx-key[data-hot] .cbar::before {
-  background: var(--bright);
-}
-.ctx-key[data-hot] .well {
-  color: var(--bright);
-}
-.ctx-key .cbar {
-  width: 22px;
-}
 .model-key {
   flex: 0 1 auto;
   min-width: 0;
@@ -702,10 +806,17 @@
 .model-key .pmark {
   flex: none;
 }
-/* The thinking level after the model's name, quieter: "Opus 5.5 High". */
+/* The reasoning level after the model's name, in the level's colour: a
+   three-glyph gauge, then the word ("Opus 5.5 ▓▒· High"). */
+.model-key .model-gauge {
+  flex: none;
+  color: var(--think);
+  font: var(--fs-xs) / 1 var(--mono);
+  letter-spacing: -0.5px;
+}
 .model-key .model-effort {
   flex: none;
-  color: var(--text-dim);
+  color: var(--think);
   font-weight: 400;
 }
 /* Real-money models (Claude fast mode) wear the same amber as a nearly full
@@ -798,11 +909,6 @@
   padding: var(--space-3) var(--space-6);
   color: var(--text-muted);
   font-size: var(--fs-sm);
-}
-.deck-hint {
-  flex: none;
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
 }
 .deck-list {
   max-height: min(34vh, 260px);
@@ -960,13 +1066,226 @@
   border-top: 0;
   border-bottom: 1px solid var(--hairline);
 }
-/* Thinking, at the foot like Zeron's reasoning control. */
-.model-reasoning {
+/* The model picker floats from its key (a portaled .pop-panel, see Deck.tsx):
+   folded it's the current model and Reasoning; unfolded its list scrolls
+   inside the room the window leaves it. */
+.model-pop {
+  width: min(320px, calc(100vw - 16px));
+  min-width: 0;
+  max-height: min(560px, var(--pop-room, 100vh));
+}
+.model-pop .model-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.model-pop .model-panel > * {
+  flex-shrink: 0;
+}
+.model-pop .model-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 320px;
+}
+.model-pop .model-head {
+  border-bottom-style: solid;
+  border-bottom-color: var(--hairline);
+}
+.model-pop .model-search {
   border-top: 1px solid var(--hairline);
 }
-.model-reasoning-label {
-  color: var(--text-muted);
+/* Sticky provider headings wear the popover's fill, not the message box's. */
+.model-pop .deck-group {
+  background: var(--panel-solid);
+}
+/* Tools floats from its key the same way: one row per tool, with its critter,
+   what it does and its switch. The message box stays live under it. */
+.tools-pop {
+  width: min(320px, calc(100vw - 16px));
+  min-width: 0;
+}
+.tools-list {
+  padding: var(--space-3);
+  border-top: 1px solid var(--hairline);
+}
+.tools-list:focus {
+  outline: none;
+}
+.tool-switch {
+  --critter-size: 22px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tool-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tool-switch:disabled:hover {
+  background: transparent;
+}
+.tool-switch:focus-visible {
+  outline: 2px solid rgb(var(--ink-rgb) / 0.55);
+  outline-offset: -2px;
+}
+/* What it does may take two lines; it never hides behind an ellipsis. */
+.tool-switch .pop-item-meta {
+  white-space: normal;
+}
+.tool-switch[aria-checked="true"] .key-switch {
+  background: var(--bright);
+}
+.tool-switch[aria-checked="true"] .key-switch::after {
+  background: var(--on-bright);
+  transform: translateX(9px);
+}
+/* The folded picker's one row: the current model; it unfolds the list. */
+.model-current {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 36px;
+  margin: var(--space-3);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text);
+  font: 600 var(--fs-base) var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-fast);
+}
+.model-current:hover {
+  background: var(--wash);
+}
+.model-current:focus-visible {
+  outline: 2px solid var(--bright);
+  outline-offset: -2px;
+}
+.model-current svg {
+  color: var(--text-dim);
+}
+/* Reasoning level colours: the slider and the model key read --think. */
+[data-think="off"] {
+  --think: var(--think-off);
+}
+[data-think="minimal"] {
+  --think: var(--think-minimal);
+}
+[data-think="low"] {
+  --think: var(--think-low);
+}
+[data-think="medium"] {
+  --think: var(--think-medium);
+}
+[data-think="high"] {
+  --think: var(--think-high);
+}
+[data-think="xhigh"] {
+  --think: var(--think-xhigh);
+}
+[data-think="max"] {
+  --think: var(--think-max);
+}
+/* The Reasoning slider: a 24px track, an 18px knob 3px in, one notch per level.
+   Notches and the knob share one line: 12px in from each end. */
+.rslider {
+  display: grid;
+  /* Nothing to select or drag out: a native drag reads as a file drop. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  border-top: 1px solid var(--hairline);
+}
+.rslider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
   font-size: var(--fs-sm);
+}
+.rslider-name {
+  color: var(--text-muted);
+}
+.rslider-value {
+  color: var(--think);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.rslider-track {
+  position: relative;
+  height: var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--wash);
+  cursor: pointer;
+  touch-action: none;
+}
+.rslider-track:focus-visible {
+  outline: 2px solid var(--bright);
+  outline-offset: 2px;
+}
+.rslider[data-locked] .rslider-track {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.rslider-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(24px + (100% - 24px) * var(--pos));
+  overflow: hidden;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--think) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--think) 45%, transparent);
+  transition: width var(--dur-row) var(--ease-out);
+}
+.rslider-field {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: var(--space-4);
+  right: var(--space-12);
+  overflow: hidden;
+  color: var(--think);
+  font: 9px/9px var(--mono);
+  white-space: pre;
+  opacity: 0.85;
+}
+.rslider-notch {
+  position: absolute;
+  top: 50%;
+  left: calc(12px + (100% - 24px) * var(--at));
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transform: translate(-50%, -50%);
+}
+.rslider-knob {
+  position: absolute;
+  top: 3px;
+  left: calc(3px + (100% - 24px) * var(--pos));
+  width: var(--space-9);
+  height: var(--space-9);
+  border-radius: 50%;
+  background: var(--think);
+  box-shadow: var(--shadow-sm);
+  transition:
+    left var(--dur-row) var(--ease-out),
+    background-color var(--t-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rslider-fill,
+  .rslider-knob {
+    transition: none;
+  }
 }
 .deck-field {
   display: flex;
@@ -1007,9 +1326,6 @@
 }
 .target-key .well {
   max-width: 14ch;
-}
-.thinking-keys .key {
-  gap: var(--space-3);
 }
 
 /* ⋯ keypad. */
@@ -1067,12 +1383,13 @@
 .row-end.bad {
   color: var(--error);
 }
-/* Background tasks read like the command menu: compact washed rows whose text
-   sits on the panel's 12px gutter (6px list inset + 6px), and one shared
-   column grid so every row's time and Stop line up. */
+/* Background tasks read like the Git pane's file rows: the tool's icon, the
+   command in mono, then its state. One shared column grid, so every row's
+   icon, time and Stop line up; the text sits on the panel's 12px gutter. */
 .bg-tasks {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   column-gap: var(--space-4);
+  padding-top: var(--space-3);
 }
 .bg-tasks .deck-row {
   grid-column: 1 / -1;
@@ -1080,88 +1397,52 @@
   min-height: 28px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-button);
-  font-size: var(--fs-base);
   line-height: 1.3;
   transition: background-color var(--t-fast);
 }
 .bg-tasks .deck-row:hover {
   background: var(--wash-strong);
 }
+.bg-tasks .row-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
 .bg-tasks .row-main {
-  font-weight: 500;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+}
+/* What has ended steps back, so the ones still going read first. */
+.bg-tasks .deck-row:not([data-state="running"]) .row-main {
+  color: var(--text-muted);
 }
 .bg-tasks .deck-row:hover .row-main {
   color: var(--bright);
 }
+/* The mark leads its column and the words end it, so the marks line up too. */
 .bg-tasks .row-end {
-  font-size: var(--fs-base);
-  color: var(--text-dim);
-  text-align: right;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
-.bg-tasks .row-end.bad {
+.bg-tasks .row-end .g[data-status="ok"] {
+  color: var(--success);
+}
+.bg-tasks .row-end.bad,
+.bg-tasks .row-end .g[data-status="bad"] {
   color: var(--error);
 }
 .deck .bg-tasks .key {
   background: transparent;
   box-shadow: none;
-  color: var(--text-dim);
+  color: var(--text-muted);
   line-height: 1.3;
 }
 .deck .bg-tasks .key:hover:not(:disabled) {
   background: var(--wash);
   color: var(--text);
-}
-
-/* Usage. */
-/* Usage: context, the 5-hour and the weekly limit side by side, each one
-   line (label, bar, value, reset), wrapping whole meters when narrow. */
-.usage-row {
-  flex-wrap: wrap;
-  column-gap: var(--space-8);
-  row-gap: var(--space-3);
-}
-.meter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  white-space: nowrap;
-}
-.meter-k {
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.meter-v {
-  min-width: 3ch;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.meter-d {
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-}
-.meter .cbar.wide {
-  width: 64px;
-}
-.level-row {
-  flex-wrap: wrap;
-  row-gap: var(--space-3);
-}
-.level-key {
-  padding-left: 3px;
-}
-.level-name {
-  font-weight: 600;
-}
-/* Nearly full reads in the brightest ink, not amber. */
-.meter[data-hot] .meter-v {
-  color: var(--bright);
-}
-.meter[data-hot] .cbar::before {
-  background: var(--bright);
 }
 
 /* Radio player. */
@@ -1221,7 +1502,7 @@
   height: 12px;
   border-radius: 50%;
   background: var(--bright);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-sm);
   transition: transform var(--t-fast);
 }
 .vol input:hover::-webkit-slider-thumb {
@@ -1239,19 +1520,31 @@
 }
 
 /* ── Tools (Notes, Tasks, Brain): in the message box's place, taller ── */
-/* Title and close key on the panel's 12px gutter, the same as its body. */
-.tool-head {
+/* A 36px header over a hairline: the name on the body's 12px gutter, a dim
+   status after it, a quiet close key at the end (SidePanel.css .sp-icon). */
+.deck-prow.tool-head {
   flex-wrap: nowrap;
-  padding: var(--space-3) var(--space-6);
-  border-bottom: 1px dashed var(--border);
+  gap: var(--space-4);
+  height: 36px;
+  padding: 0 var(--space-4) 0 var(--space-6);
+  border-bottom: 1px solid var(--hairline);
 }
-.tool-title {
+.tool-head .tool-title {
+  flex: none;
   margin: 0;
-  color: var(--text);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.tool-head .deck-pm {
+  overflow: hidden;
+  color: var(--text-dim);
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tool-body:focus {
   outline: none;
@@ -1466,9 +1759,11 @@
   .rail-label {
     max-width: 9ch;
   }
-  .ctx-key .cbar,
-  .onair-key .rail-label,
-  .thinking-keys .lb {
+  /* The model key folds: the gauge says the level without its word… */
+  .model-key .model-effort {
+    display: none;
+  }
+  .onair-key .rail-label {
     display: none;
   }
   .deck .plan-steps-bar {
@@ -1479,7 +1774,8 @@
   .branch-key .rail-label {
     max-width: 6ch;
   }
-  .deck-hint {
+  /* …then just the logo and the gauge; the key's label keeps the full text. */
+  .model-key .well {
     display: none;
   }
 }
@@ -1778,191 +2074,4 @@
 }
 .git-panel .branch-row[aria-current] .git-meta {
   color: var(--text-secondary);
-}
-
-/* ── Scorecard ──
-   The Studio's character card: the level as a big number beside the rank
-   name, in the window's own ink, then the XP to the next level and a column
-   per stat, each with an ASCII bar toward its next milestone. */
-.scorecard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-9);
-}
-.sc-hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    "level id"
-    "xp xp";
-  align-items: end;
-  column-gap: var(--space-8);
-  row-gap: var(--space-7);
-}
-.sc-level {
-  grid-area: level;
-  display: grid;
-  gap: var(--space-2);
-}
-.sc-level-k {
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-}
-.sc-level-n {
-  color: var(--bright);
-  font-size: 44px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.sc-id {
-  grid-area: id;
-  min-width: 0;
-}
-.sc-rank {
-  display: block;
-  margin: 0;
-  color: var(--text);
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sc-tier {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: var(--space-2) 0 0;
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-}
-.sc-glyph {
-  color: var(--text-secondary);
-  line-height: 1;
-}
-.sc-xp {
-  grid-area: xp;
-  display: grid;
-  gap: var(--space-3);
-}
-.sc-xp-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-5);
-}
-.sc-xp-k {
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-}
-.sc-xp-v {
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-}
-.sc-of {
-  color: var(--text-dim);
-}
-.sc-xp-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-}
-.sc-next {
-  color: var(--text);
-  font-weight: 500;
-}
-
-/* Bars: a row of ░ with the done part printed over it in ▓ (the dust's
-   grain), cut to whole cells (1ch) so no cell is ever split. */
-.sc-bar {
-  position: relative;
-  display: block;
-  overflow: hidden;
-  color: var(--text-dim);
-  font-family: var(--ascii);
-  /* A whole 7px cell (Cascadia's advance is 1200/2048 em): fractional cells
-     leave seams between the blocks. */
-  font-size: calc(7px / 0.5859375);
-  line-height: 1;
-  white-space: nowrap;
-  user-select: none;
-}
-.sc-bar::after {
-  content: "░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░";
-  display: block;
-  opacity: 0.6;
-}
-.sc-bar::before {
-  content: "▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓";
-  position: absolute;
-  inset: 0 auto 0 0;
-  overflow: hidden;
-  color: var(--text);
-  width: calc(100% * var(--p, 0) / 100);
-  width: round(down, calc(100% * var(--p, 0) / 100), 1ch);
-  transition: width var(--t-out);
-}
-.sc-bar-xp::before {
-  color: var(--bright);
-}
-
-/* Stats: as many columns as fit at ~140px each (four in a normal deck, two
-   in a small window), under a hairline, no cards. */
-.sc-tiles {
-  list-style: none;
-  margin: 0;
-  padding: var(--space-8) 0 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-8);
-  border-top: 1px solid var(--hairline);
-}
-.sc-tile {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.sc-tile-k {
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-}
-.sc-tile-v {
-  color: var(--bright);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sc-tile-goal {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--text-secondary);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.sc-tile-note {
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-}
-
-.sc-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-8);
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--hairline);
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
 }

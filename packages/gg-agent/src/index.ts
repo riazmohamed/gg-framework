@@ -64,4 +64,5 @@ export type {
   AgentOptions,
   AgentResult,
   ModelRouterResult,
+  SteeringPollContext,
 } from "./types.js";

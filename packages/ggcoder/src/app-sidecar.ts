@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { environmentSecrets, formatChatError } from "@abukhaled/gg-ai";
 import type { AddressInfo } from "node:net";
 import { createAppErrorPayload } from "@abukhaled/gg-engine/internal/app-error.js";
@@ -54,11 +54,7 @@ import {
   buildKenSystemPrompt,
   buildKenAutopilotSystemPrompt,
 } from "@abukhaled/gg-engine/internal/core/ken-prompt.js";
-import {
-  countAssistantMessages,
-  extractTurnToolCalls,
-  type WorkflowCommandSpec,
-} from "@abukhaled/gg-engine/internal/core/autopilot-gate.js";
+import { type WorkflowCommandSpec } from "@abukhaled/gg-engine/internal/core/autopilot-gate.js";
 import {
   describeRunVerification,
   describeTurnVerification,
@@ -171,11 +167,10 @@ import {
   loadAutopilot,
   loadAppSettings,
   updateAppSettings,
+  loadTldr,
+  saveTldr,
 } from "./app-sidecar/app-settings.js";
 import { KEN_ALLOWED_TOOLS, lastAssistantText } from "./app-sidecar/ken-context.js";
-import { type ProgressManager, createProgressManager } from "./app-sidecar/progress-manager.js";
-import { type TrophyManager, createTrophyManager } from "./app-sidecar/trophy-manager.js";
-import { localTrophyDate } from "@abukhaled/gg-engine/internal/core/trophies/engine.js";
 import { handleSessionRoutes } from "./app-sidecar/session-routes.js";
 import { handleSessionFileRoutes } from "./app-sidecar/session-file-routes.js";
 import { handleGoalRoutes } from "./app-sidecar/goal-routes.js";
@@ -548,10 +543,25 @@ async function main(): Promise<void> {
    *
    * For state that is genuinely global rather than per-session — `~/.gg/auth.json`
    * is shared by all windows, so connecting a provider in one must refresh the
-   * model picker in all of them. Mirrors the memory/jiwa/progress fan-outs.
+   * model picker in all of them. Mirrors the memory/jiwa fan-outs.
    */
   const broadcastAll = (type: string, data: unknown): void => {
     for (const ctx of sessions.values()) ctx.broadcast(type, data);
+  };
+
+  // TLDR mode is app-wide: one value for every window, saved in gg-app.json.
+  let tldr = false;
+  const tldrLoaded = loadTldr().then(
+    (on) => {
+      tldr = on;
+    },
+    () => {},
+  );
+  const setTldrEverywhere = async (on: boolean): Promise<void> => {
+    await saveTldr(on);
+    tldr = on;
+    for (const ctx of sessions.values()) ctx.applyTldr(on);
+    broadcastAll("tldr", { tldr: on });
   };
 
   // A synced OpenRouter catalog replaces the built-in list; never fatal.
@@ -702,32 +712,6 @@ async function main(): Promise<void> {
     },
   });
 
-  // XP/rank progress — loaded once per daemon; awards fan out to every window.
-  // Each frame is tagged `origin: true` only for the session that earned the
-  // XP, so that window alone plays sounds/chips while the rest just re-render.
-  const progress = await createProgressManager(paths.agentDir, (snapshot, originId) => {
-    for (const ctx of sessions.values())
-      ctx.broadcast("progress", { ...snapshot, origin: ctx.id === originId });
-  });
-
-  // Trophies — daemon-level like progress. XP totals (commits, streak, level)
-  // come from the progress snapshot rather than being counted twice.
-  const trophies = await createTrophyManager(
-    () => {
-      const p = progress.snapshot();
-      return {
-        prompts: p.totals.prompts,
-        commits: p.totals.commits,
-        linesShipped: p.totals.linesShipped,
-        level: p.level,
-      };
-    },
-    (snapshot, originId) => {
-      for (const ctx of sessions.values())
-        ctx.broadcast("trophies", { ...snapshot, origin: ctx.id === originId });
-    },
-  );
-
   const { subscriptionUsage } = createUsageService(auth);
 
   /** Ids of live preview sessions, kept out of Phone control's window list. */
@@ -746,12 +730,13 @@ async function main(): Promise<void> {
     { preview = false }: { preview?: boolean } = {},
   ): Promise<SessionContext> => {
     const id = randomUUID();
+    await tldrLoaded;
     const ctx = await createSession(
       {
         auth,
         paths,
-        progress,
-        trophies,
+        tldr: () => tldr,
+        setTldrEverywhere,
         memoryStore,
         jiwaStore,
         broadcastAll,
@@ -1547,19 +1532,6 @@ async function main(): Promise<void> {
       return;
     }
 
-    // Progress is daemon-level so the Home screen can paint before a project
-    // session exists; per-session callers still work through the same endpoint.
-    if (method === "GET" && url === "/progress") {
-      daemonJson(res, 200, progress.snapshot());
-      return;
-    }
-
-    // Trophies are app-wide too: earned anywhere, shown in every window.
-    if (method === "GET" && url === "/trophies") {
-      daemonJson(res, 200, trophies.snapshot());
-      return;
-    }
-
     // Subscription quota is account-wide, not project/session-specific. OAuth
     // tokens stay in this daemon; only the active provider's normalized snapshot
     // reaches the webview.
@@ -1685,8 +1657,6 @@ async function main(): Promise<void> {
       phoneBridge?.stop();
       // Drop the idle-sleep assertion first: session teardown may hang.
       keepAwake.dispose();
-      // Close the ~/.gg progress fs.watch handle (baseline #8 leak fix).
-      progress.dispose();
       // Previews first: they close their own sessions, which then aren't disposed twice.
       await livePreview.stopAll().catch(() => {});
       await Promise.all([...sessions.values()].map((c) => c.dispose().catch(() => {})));
@@ -1766,12 +1736,14 @@ async function createSession(
   deps: {
     auth: AuthStorage;
     paths: Awaited<ReturnType<typeof ensureAppDirs>>;
-    progress: ProgressManager;
-    trophies: TrophyManager;
     memoryStore: MemoryStore;
     jiwaStore: JiwaStore;
     /** Fan one frame out to EVERY window, not just this session's. */
     broadcastAll: (type: string, data: unknown) => void;
+    /** TLDR mode's app-wide value. */
+    tldr: () => boolean;
+    /** Save TLDR mode and apply it to every window. */
+    setTldrEverywhere: (on: boolean) => Promise<void>;
     /**
      * Providers with an OAuth flow in progress in SOME window. Daemon-wide
      * because a login writes the shared auth file — see `/auth/oauth/start`.
@@ -1836,8 +1808,6 @@ async function createSession(
 ): Promise<SessionContext> {
   const {
     auth,
-    progress,
-    trophies,
     memoryStore,
     jiwaStore,
     broadcastAll,
@@ -2106,6 +2076,7 @@ async function createSession(
     onTimeout: (prompt) => {
       log("WARN", "app-sidecar", "ask_user deadline passed; agent proceeding", { id: prompt.id });
       broadcast("ask_user_deferred", { id: prompt.id });
+      if (isPlaySession) deps.onPlayChange();
     },
     onClosed: (ids) => {
       broadcast("ask_user_closed", { ids });
@@ -2175,7 +2146,6 @@ async function createSession(
     if (!asks.settle(id, result)) return false;
     if (result.action === "answer") {
       broadcast("ask_user_answered", { id, answers: result.answers });
-      void trophies.count("questionsAnswered", opts.id);
     } else {
       broadcast("ask_user_closed", { ids: [id] });
     }
@@ -2207,7 +2177,6 @@ async function createSession(
     if (started) {
       goal = { dir: current.dir, record: started };
       broadcast("goal_state", { id: started.id, phase: goalPhase(started) });
-      void trophies.count("goalsStarted", opts.id);
     }
   };
   // A typed "start the goal now" starts it like the card does: small local
@@ -2861,15 +2830,17 @@ async function createSession(
   // snapshot to the app.
   let approvedPlanPath: string | null = null;
   let approvedPlanTotal = 0;
+  let approvedPlanSteps: string[] = [];
   let approvedPlanMarkers = new Set<number>();
   let approvedPlanGeneration = 0;
   let planMarkerTail = "";
   let planProgressSync: Promise<boolean> = Promise.resolve(false);
 
-  function planProgressPayload(): { total: number; completed: number[] } {
+  function planProgressPayload(): { total: number; completed: number[]; steps: string[] } {
     return {
       total: approvedPlanTotal,
       completed: stepsDoneThrough(approvedPlanMarkers, approvedPlanTotal),
+      steps: approvedPlanSteps.slice(0, approvedPlanTotal),
     };
   }
 
@@ -2879,10 +2850,13 @@ async function createSession(
     const content = await fs.readFile(planPath, "utf-8").catch(() => null);
     if (approvedPlanPath !== planPath || generation !== approvedPlanGeneration) return false;
     if (content !== null) {
-      const freshTotal = extractPlanSteps(content).length;
+      const fresh = extractPlanSteps(content);
       // During an in-place rewrite the step section can briefly disappear.
       // Keep the last real total instead of flashing 0 or declaring completion.
-      if (freshTotal > 0 || approvedPlanTotal === 0) approvedPlanTotal = freshTotal;
+      if (fresh.length > 0 || approvedPlanTotal === 0) {
+        approvedPlanTotal = fresh.length;
+        approvedPlanSteps = fresh.map((step) => step.text);
+      }
     }
     const progress = planProgressPayload();
     broadcast("plan_progress", progress);
@@ -2916,6 +2890,7 @@ async function createSession(
     approvedPlanGeneration++;
     approvedPlanPath = null;
     approvedPlanTotal = 0;
+    approvedPlanSteps = [];
     approvedPlanMarkers = new Set();
     planMarkerTail = "";
     planProgressSync = Promise.resolve(false);
@@ -3040,10 +3015,7 @@ async function createSession(
     flushPrCardsWhenIdle();
   });
   session.eventBus.on("compaction_start", (d) => broadcast("compaction_start", d));
-  session.eventBus.on("compaction_end", (d) => {
-    broadcast("compaction_end", d);
-    if (d.compacted) void trophies.count("compactions", opts.id);
-  });
+  session.eventBus.on("compaction_end", (d) => broadcast("compaction_end", d));
 
   // Keep the computer awake while this window's agent works: owned runs and
   // autopilot cycles (RunLifecycle state), Ken replies, and background
@@ -3105,9 +3077,6 @@ async function createSession(
   );
   const cancelledRunEndGenerations = new Set<number>();
   let pendingCancelDrain: { generation: number; text: string } | null = null;
-  // Bumped by /cancel — a run whose cancel generation changed mid-flight was
-  // canceled and earns no XP.
-  let cancelGeneration = 0;
   // Wakes an idle session for its own failed background work; set up once the
   // run machinery below exists. Null outside the coding agent.
   let idleWake: IdleWakeController | null = null;
@@ -3116,6 +3085,12 @@ async function createSession(
   // runAutopilotCycle after the user's turn settles — Ken auto-reviews the work
   // and drives the review→prompt→review loop.
   let autopilot = mode === "code" && (await autopilotPending);
+  // TLDR mode reaches Code sessions only: never Goals, Play, Chat or Motion.
+  const tldrApplies = mode === "code" && !goal && !isPlaySession;
+  const applyTldr = (on: boolean): void => {
+    session.setTldr(tldrApplies && on);
+  };
+  applyTldr(deps.tldr());
   // True while an autopilot review is in flight (used to defer kenAuto model
   // switches, like kenRunning does for chat Ken, and to drive the spinner).
   let autopilotReviewing = false;
@@ -3398,7 +3373,6 @@ async function createSession(
 
   let fixAllAbortingOwnAgent = false;
   function abortOwnedWork(): void {
-    cancelGeneration++;
     // Stop means "stop acting on your own" — that includes background alerts.
     idleWake?.noteStop();
     abort.abort();
@@ -3470,12 +3444,6 @@ async function createSession(
           }),
         );
     }
-    // Progress (Ranks): completed, non-canceled runs with ≥1 assistant turn earn
-    // XP — prompt + any commits authored during the run window.
-    const runStartedAt = Date.now();
-    const cancelGenAtStart = cancelGeneration;
-    const assistantsBeforeRun = countAssistantMessages(session.getMessages());
-    const messagesBeforeRun = session.getMessages().length;
     let runSucceeded = false;
     broadcast("run_start", {
       text: label,
@@ -3502,34 +3470,6 @@ async function createSession(
         // Expected control outcome: run_end and the journal already carry Unverified.
         // Do not format it as a crash or persist a misleading error marker.
         log("WARN", "app-sidecar", "verification incomplete", { message: verificationProblem });
-      }
-      if (
-        runSucceeded &&
-        !verificationProblem &&
-        !cancelled &&
-        cancelGeneration === cancelGenAtStart &&
-        countAssistantMessages(session.getMessages()) > assistantsBeforeRun
-      ) {
-        // Fire-and-forget — XP must never delay or break run teardown.
-        // Trophies follow the award so they see this run's commits and level.
-        const st = session.getState();
-        const runFacts = {
-          mode,
-          chatAgent: mode === "chat" ? chatAgent : undefined,
-          goal: goal !== null,
-          provider: st.provider,
-          model: st.model,
-          tools: extractTurnToolCalls(session.getMessages(), messagesBeforeRun),
-          durationMs: Date.now() - runStartedAt,
-          hour: new Date().getHours(),
-          day: new Date().getDay(),
-          date: localTrophyDate(new Date()),
-          // A hash, so the trophies file never holds project paths.
-          project: createHash("sha256").update(path.resolve(cwd)).digest("hex").slice(0, 16),
-        };
-        void progress
-          .awardRun(cwd, runStartedAt, opts.id)
-          .then(() => trophies.recordRun(runFacts, opts.id));
       }
       // A run may have switched branches, changed files, or spawned/finished
       // background tasks. Refresh the workspace extras once it settles.
@@ -4248,10 +4188,12 @@ async function createSession(
     set autopilot(v) {
       autopilot = v;
     },
+    get tldr() {
+      return tldrApplies && deps.tldr();
+    },
+    setTldr: deps.setTldrEverywhere,
     kenStatePayload,
     footerExtras,
-    progress,
-    trophies,
     memoryStore,
     jiwaStore,
     get clientSeq() {
@@ -4669,6 +4611,7 @@ async function createSession(
     gitDir: () => gitCwd,
     ggWorktreeOf: () => ggWorktreeOf,
     fixAll: () => fixAll,
+    applyTldr,
   };
 }
 

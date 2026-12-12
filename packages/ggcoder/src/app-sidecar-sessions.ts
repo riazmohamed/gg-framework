@@ -208,6 +208,7 @@ async function searchProjectSessions(
       preview: s.preview ?? "",
       lastActiveDisplay: formatRelativeTime(Date.parse(s.lastActivity) || 0),
       lastActiveMs: Date.parse(s.lastActivity) || 0,
+      createdMs: Date.parse(s.timestamp) || 0,
       // The summary read stops early, so it has no exact count.
       messageCount: 0,
       ...(s.automated ? { automated: true } : {}),

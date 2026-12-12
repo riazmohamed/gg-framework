@@ -69,6 +69,8 @@ export interface AppSettings {
   shellTrusted?: string[];
   /** Phone control (pew2 phone app may open chats and type into them). Off by default. */
   phoneControl?: boolean;
+  /** TLDR mode: short replies in every Code session, app-wide (default off). */
+  tldr?: boolean;
 }
 
 function stringArray(value: unknown): string[] | undefined {
@@ -116,6 +118,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
       hiddenProjects: stringArray(raw.hiddenProjects),
       shellTrusted: stringArray(raw.shellTrusted),
       phoneControl: raw.phoneControl === true ? true : undefined,
+      tldr: raw.tldr === true ? true : undefined,
     };
   } catch {
     return { projectsRoot: defaultProjectsRoot() };
@@ -194,6 +197,17 @@ export async function saveAutopilot(cwd: string, enabled: boolean): Promise<void
   const key = projectModelKey(cwd);
   await updateAppSettings((s) => {
     s.autopilot = { ...(s.autopilot ?? {}), [key]: enabled };
+  });
+}
+
+/** Whether TLDR mode is on (app-wide, default off). */
+export async function loadTldr(): Promise<boolean> {
+  return (await loadAppSettings()).tldr === true;
+}
+
+export async function saveTldr(on: boolean): Promise<void> {
+  await updateAppSettings((s) => {
+    s.tldr = on ? true : undefined;
   });
 }
 

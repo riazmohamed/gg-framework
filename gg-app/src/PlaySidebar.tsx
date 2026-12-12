@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   type PlayChannelState,
   type PlayChannelUpdateInput,
@@ -11,12 +11,15 @@ import { Pill } from "./settings-ui";
 import { useContextMenu, type MenuEntry } from "./ContextMenu";
 import { DotCritter, moodFor } from "./DotCritter";
 import { SolarIcon } from "./SolarIcon";
+import { SideTop } from "./SideTop";
+import { NEW_LABEL } from "./IconRail";
 import { StatusGlyph } from "./StatusGlyph";
 import { CHANNEL_NAME_MAX } from "./PlayChannelNew";
 import { PlayConfirmModal, PlayNameModal, folderName } from "./PlayDialogs";
 import { inPlayOrder, movePlayChannel, usePlayOrder } from "./play-order";
 import { coderCritter } from "./play-faces";
 import { usePinDrag, type PinHandleProps } from "./usePinDrag";
+import { useJumpKeys } from "./sidebar-jump";
 
 export { folderName };
 
@@ -111,6 +114,10 @@ export interface PlaySidebarProps {
   /** Why the channels couldn't load, with a retry; null while they load or once they have. */
   readonly loadError?: string | null;
   readonly onRetry?: () => void;
+  /** The list's foot, e.g. the app update key, as in Code's sidebar. */
+  readonly footer?: React.ReactNode;
+  /** The New channel row at the top (the rail's + while this list is beside it). */
+  readonly onNewChannel?: () => void;
 }
 
 /** Play's sidebar: each channel as a foldable group, its captain first, then a coder per project. */
@@ -124,9 +131,13 @@ export function PlaySidebar({
   onOpenProjects,
   loadError = null,
   onRetry,
+  footer,
+  onNewChannel,
 }: PlaySidebarProps): React.ReactElement {
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
+  const navRef = useRef<HTMLElement>(null);
+  useJumpKeys(navRef);
   const [folded, setFolded] = useState(readFolded);
   const ctx = useContextMenu();
   const requests = state?.requests ?? [];
@@ -214,23 +225,20 @@ export function PlaySidebar({
     };
 
   return (
-    <nav className="side play-side" aria-label="Play">
-      <label className="side-search">
-        <SolarIcon name="find" />
-        <span className="sr-only">Search channels and coders</span>
-        <input
-          type="search"
-          placeholder="Search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && query) {
-              e.stopPropagation();
-              setQuery("");
-            }
-          }}
-        />
-      </label>
+    <nav className="side play-side" aria-label="Play" ref={navRef}>
+      <SideTop
+        onNew={onNewChannel}
+        newLabel={NEW_LABEL.play}
+        searchLabel="Search channels and coders"
+        query={query}
+        onQuery={setQuery}
+        onSearchKeyDown={(e) => {
+          if (e.key === "Escape" && query) {
+            e.stopPropagation();
+            setQuery("");
+          }
+        }}
+      />
       <div className="side-scroll play-list">
         {state === null && loadError ? (
           <div className="side-note play-load-error" role="alert">
@@ -307,18 +315,17 @@ export function PlaySidebar({
                       const look = coderCritter(all, c, k.project);
                       return (
                         <div key={k.project} className="play-item">
-                          <PlayRow
+                          <CoderRow
                             face={
                               <DotCritter
                                 critter={look}
                                 seed={k.project}
-                                size={46}
+                                size={20}
                                 fill
                                 mood={moodFor(unread > 0 ? "asking" : k.status)}
                               />
                             }
                             name={name}
-                            chip="Coder"
                             preview={coderPreview(k)}
                             count={unread}
                             current={
@@ -339,7 +346,7 @@ export function PlaySidebar({
           })
         )}
       </div>
-      {import.meta.env.DEV && <DemoRoomKey />}
+      {footer && <div className="side-foot">{footer}</div>}
       {ctx.menu}
       {dialog?.kind === "rename" && onUpdateChannel && (
         <PlayNameModal
@@ -362,20 +369,6 @@ export function PlaySidebar({
         />
       )}
     </nav>
-  );
-}
-
-/** Dev builds only: into the demo room (seeded channels on a fake backend), and back out. */
-function DemoRoomKey(): React.ReactElement {
-  const inDemo = (window as { __ggDemo?: boolean }).__ggDemo === true;
-  return (
-    <button
-      type="button"
-      className="play-demo-key"
-      onClick={() => location.assign(inDemo ? "/" : "/play-demo.html")}
-    >
-      {inDemo ? "Leave the demo room" : "Open the demo room"}
-    </button>
   );
 }
 
@@ -439,6 +432,50 @@ function PlayRow({
           {line.mark && <StatusGlyph status={line.mark} size={10} />}
           <span className={line.mark === "run" ? "trunc shimmer-text" : "trunc"}>{line.text}</span>
         </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A coder under its captain, as a session under its project in Code: one
+ * 30px line at the session rows' inset, with a project-sized critter.
+ */
+function CoderRow({
+  face,
+  name,
+  preview: line,
+  count,
+  current,
+  onClick,
+}: {
+  readonly face: React.ReactNode;
+  readonly name: string;
+  readonly preview: Preview;
+  readonly count: number;
+  readonly current: boolean;
+  readonly onClick: () => void;
+}): React.ReactElement {
+  return (
+    <button
+      type="button"
+      className="play-row play-coder"
+      data-dust=""
+      data-mark={line.mark}
+      aria-current={current || undefined}
+      aria-label={`${name}, Coder${count > 0 ? `, ${count} unread` : ""}`}
+      title={`${name}\n${line.text}`}
+      onClick={onClick}
+    >
+      <span className="play-av">
+        {face}
+        {/* Code's project mark: the count is in the row's name. */}
+        {count > 0 && <span className="proj-tile-mark" data-status="ask" aria-hidden="true" />}
+      </span>
+      <span className="play-coder-name trunc">{name}</span>
+      <span className="play-pv" data-mark={line.mark}>
+        <span className={line.mark === "run" ? "trunc shimmer-text" : "trunc"}>{line.text}</span>
+        {line.mark && <StatusGlyph status={line.mark} size={10} />}
       </span>
     </button>
   );

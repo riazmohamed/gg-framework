@@ -30,8 +30,6 @@ import type { RunLifecycle } from "@abukhaled/gg-engine/internal/core/run-lifecy
 import type { HfSearchRow } from "../hf-pull.js";
 import type { ServeController } from "../modes/serve-mode.js";
 import type { GitHubCI } from "@abukhaled/gg-engine/internal/utils/github-ci.js";
-import type { ProgressManager } from "./progress-manager.js";
-import type { TrophyManager } from "./trophy-manager.js";
 import type { ShellRunner } from "./shell-runs.js";
 import type { PrCardQueue } from "./pr-card.js";
 import type { HfPullState } from "@abukhaled/gg-protocol";
@@ -49,6 +47,10 @@ export interface SessionRouteContext {
   running: boolean;
   readonly runLifecycle: RunLifecycle;
   autopilot: boolean;
+  /** TLDR mode as this session uses it (always false outside Code). */
+  readonly tldr: boolean;
+  /** Save TLDR mode app-wide and apply it to every window. */
+  readonly setTldr: (on: boolean) => Promise<void>;
   readonly kenStatePayload: () => EffectiveKenModel;
   readonly footerExtras: () => {
     contextWindow: number;
@@ -66,12 +68,10 @@ export interface SessionRouteContext {
     /** A Play session (a channel's captain, or a coder): Code's lists skip it. */
     play: boolean;
   };
-  readonly progress: ProgressManager;
   /** Commands the user runs themselves (`!cmd`). */
   readonly shell: ShellRunner;
   /** PR cards owed to the transcript, shown when the run ends. */
   readonly prCards: PrCardQueue;
-  readonly trophies: TrophyManager;
   readonly memoryStore: MemoryStore;
   readonly jiwaStore: JiwaStore;
   clientSeq: number;
@@ -146,7 +146,7 @@ export interface SessionRouteContext {
   readonly fixAllHolds: () => Promise<string | null>;
   readonly deactivateApprovedPlan: () => void;
   readonly activateApprovedPlan: (planPath: string | undefined) => Promise<number>;
-  readonly planProgressPayload: () => { total: number; completed: number[] };
+  readonly planProgressPayload: () => { total: number; completed: number[]; steps: string[] };
   /** The run in progress (start, tokens, step), or null between runs. */
   readonly runProgress: () => RunProgress | null;
   /** What a window joining mid-run can't rebuild from history: unsaved replies, armed hooks, compaction. */

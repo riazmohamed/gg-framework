@@ -27,21 +27,23 @@ A session is one conversation with GG in one window. This page covers starting, 
 - Click a mode on the icon rail (**Code**, **Chat**, **Goal** or **Motion**). For Code, click the + next to a project in the sidebar, or open a new folder with **Open a project**. **Chat** and **Motion** open a fresh session straight away, and **Goal** opens the **New goal** page.
 - The **+** at the top of the icon rail (**New session**) goes back to Home, where you can start fresh. While Chat is picked it reads **New chat** and opens a fresh chat; while Goal is picked it reads **New goal** and opens the **New goal** page; while Motion is picked it reads **New video**.
 - In the sidebar, point at a project and click its + (**New session here**) to start a fresh session in it right away.
-- Inside a window, open the **More** panel and click **New session** (in a Chat window it reads **New chat**). It starts a fresh session in the same window and project.
-- New session is greyed out while GG is running. Stop the run or wait for it to finish first.
+- Inside a window, the **New** row at the top of the sidebar (or Cmd/Ctrl+N) starts a fresh session in the same window and project. If GG is still working, that run carries on in the background.
 - A new session starts with an empty context. Skills and MCP tools added since the last session are picked up.
 
 ## Resuming an earlier session
 
 - The sidebar lists each project's recent sessions under **Projects**. Click one to reopen it. Each row starts with its status mark (see `getting-started.md`).
-- For the full list, right-click the project in the sidebar and choose **All sessions**, or use **All sessions** in the **More** panel of a code window. Its earlier sessions are listed, with a search box and **+ New session**.
+- For the full list, right-click the project in the sidebar and choose **All sessions**. Its earlier sessions are listed, with a search box and **+ New session**.
 - Clicking a project's row in the sidebar folds its sessions away, or shows them again. A chevron shows which way it is, and the choice is remembered on this computer. A search shows every match, even in folded projects.
 - A session that is open in a window is listed once, under its project, with "Open here" or "Open in another window" in its tooltip.
+- A session that's working or waiting on you says so in words on its row, beside its mark: "Working", "Needs you", "Plan ready" or "Hit a limit". Other rows show how long ago they were active.
+- A session that works in its own GG-made worktree (from the branch picker or Fix all) shows its branch on the row, so it reads apart from the project's own sessions.
+- With a session row focused, F2 renames it and Delete deletes it (asking first), the same as **Rename** and **Delete…** in its right-click menu. A session that's still working can't be deleted.
 - Each row shows a preview of the conversation, when it was last active, and how many messages it has (for example "42 msgs").
 - Click a row to reopen it. If the session is already open in another window, that window comes to the front instead. Otherwise it opens here, even while this window is working: the session you leave keeps working in the background, with a turning ring on its row, and clicking it again picks it back up. The transcript comes back as the real back-and-forth, including files you referenced.
 - If the project has none yet, the list says **No previous sessions yet.** If the list fails to load, click **Try again**.
 - To search, type part of a session title or project name in the **Search** field at the top of the sidebar.
-- To go back to the project's sessions from an open code window, use **All sessions** in the **More** panel. Chats, videos and goals are listed in the sidebar.
+- To go back to the project's sessions from an open code window, right-click the project in the sidebar and choose **All sessions**. Chats, videos and goals are listed in the sidebar.
 
 ## Claude Code and Codex conversations
 
@@ -78,15 +80,12 @@ The row at the top of every window's main panel. It is frosted, so the chat scro
 - Then the session's title, which is its first prompt.
 - Right, in Code windows: **Commit** with the number of uncommitted files, **Clean** when there is nothing to commit, or **Initialize Git** when the folder isn't a git repository yet.
 - Right, in a started Goal: one readout with a status mark, the working/done/failed counts that aren't zero, and the pause/play button.
-- XP gains float up briefly from the right of the row.
-- There's no back button in the title row. Use the sidebar, the rail, or **All sessions** in the **More** panel (code windows).
+- There's no back button in the title row. Use the sidebar or the rail.
 
 ## The More panel
 
 The deck runs along the bottom of the window. Its **More** key (shown as ⋯) opens the **More** panel, which holds these keys (which ones appear depends on the window):
 
-- **New session** / **New chat**: start fresh in this window.
-- **Autopilot** (Code): after each run, Ken reviews the work and GG continues if it needs changes. See `code-mode.md`.
 - **Checklist** (Code): the project health checklist.
 - **Notes**: your notes.
 - **Tasks** (Code): the project's tasks, with a count of pending ones.
@@ -97,12 +96,13 @@ The deck runs along the bottom of the window. Its **More** key (shown as ⋯) op
 - **Radio**: internet radio.
 - **Export chat**: save the conversation as Markdown.
 - **Arrange**: tidy the open windows on screen.
-- **All sessions** (Code): this project's full session list.
+
+In a Code window, the **Tools** key beside the ⋯ key opens the **Tools** popover: the **Autopilot**, **TLDR** and **Double-check** switches. See `code-mode.md`.
 
 ## Context usage and compaction
 
-- The deck shows a small ring for context use. Hover it for "Context used" and the percentage; it turns hot at 80% or more.
-- Click it to open the **Usage** panel. The **Context** meter shows how full the model's context window is, next to your plan's usage windows where the provider reports them.
+- The right end of the bar under the message box has a small ring for context use, after the model name. Hover it (or Tab to it) for a card with **Context**, the percentage, the tokens used out of the model's window and how many are left. It turns amber from 75% and red from 90%.
+- Beside it, a second ring shows your plan's usage limits where the provider reports them. See `models-and-sign-in.md`.
 - Compaction summarises older messages so the conversation fits again. It happens automatically when the context gets close to full.
 - To compact by hand, send `/compact`. Add a focus to say what the summary should keep, for example `/compact the database migration decisions`.
 - While it works, a line led by a walking critter silhouette appears in the transcript (for example "A critter is munching on the context…"), then a done line saying how many messages became how many.
@@ -167,7 +167,7 @@ When GG needs a decision, a question card appears at the bottom of the transcrip
 ## Common questions
 
 Q: How do I start a new session?
-A: Open the **More** panel (the ⋯ key on the bottom bar) and click **New session** (**New chat** in a Chat window). Or click a mode on the icon rail, such as **Code**, choose the project and click **+ New session**.
+A: Click the **New** row at the top of the sidebar, or press Cmd/Ctrl+N. With the sidebar hidden, use the **+** on the icon rail.
 
 Q: Can I go back to an old conversation?
 A: Yes. Click it in the sidebar under its project, or click the + that appears when you point at the project to see all its sessions. It reopens with the full transcript.
@@ -197,7 +197,7 @@ Q: How do I save or share a conversation?
 A: Deck menu › **Export chat** saves it as a Markdown file.
 
 Q: How do I see how full the context is?
-A: Look at the ring in the deck, or click it to open **Usage** and read the **Context** meter.
+A: Look at the context ring at the right end of the bar under the message box. Hover it for the tokens used and left.
 
 Q: How do I compact the conversation?
 A: Send `/compact`, optionally with a focus such as `/compact keep the API decisions`. It also happens automatically when the context is nearly full.

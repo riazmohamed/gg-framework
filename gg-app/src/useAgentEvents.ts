@@ -40,10 +40,16 @@ import { parseRunProgress } from "./task-activity";
 import { filledReply } from "./live-text";
 import type { LiveToolEntry, ToolRow } from "./transcript-item";
 import { inToolBlock } from "./tool-summary";
+import { addModelSwitch } from "./model-switch";
 
 /** Pure: an approved plan's progress, from a `plan_progress` event or a state frame. */
-export function parsePlanProgress(value: unknown): { total: number; completed: Set<number> } {
-  const d = (value ?? {}) as { total?: unknown; completed?: unknown };
+export function parsePlanProgress(value: unknown): {
+  total: number;
+  completed: Set<number>;
+  /** Step titles in order; may be shorter than `total` (an older sidecar sends none). */
+  steps: string[];
+} {
+  const d = (value ?? {}) as { total?: unknown; completed?: unknown; steps?: unknown };
   const total =
     typeof d.total === "number" && Number.isFinite(d.total) ? Math.max(0, Math.floor(d.total)) : 0;
   const completed = new Set(
@@ -54,7 +60,10 @@ export function parsePlanProgress(value: unknown): { total: number; completed: S
         )
       : [],
   );
-  return { total, completed };
+  const steps = Array.isArray(d.steps)
+    ? d.steps.slice(0, total).map((step) => (typeof step === "string" ? step : ""))
+    : [];
+  return { total, completed, steps };
 }
 
 /** Pure: the message queue from a state frame; null when the sidecar didn't send one. */
@@ -1436,7 +1445,13 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           }
           break;
         }
-        case "model_change":
+        case "model_change": {
+          const from = stateRef.current?.model;
+          const to = typeof d.model === "string" ? d.model : undefined;
+          if (from && to && from !== to) setItems((prev) => addModelSwitch(prev, from, to));
+          setState((s) => (s ? { ...s, ...(d as Partial<AgentState>) } : s));
+          break;
+        }
         case "chat_agent_change":
           setState((s) => (s ? { ...s, ...(d as Partial<AgentState>) } : s));
           break;
@@ -1445,6 +1460,10 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
         // kenModelOverride) match AgentState, so a spread is enough.
         case "ken_model_change":
           setState((s) => (s ? { ...s, ...(d as Partial<AgentState>) } : s));
+          break;
+        // TLDR mode is app-wide: another window turned it on or off.
+        case "tldr":
+          setState((s) => (s ? { ...s, tldr: d.tldr === true } : s));
           break;
         case "thinking_change":
           setState((s) =>

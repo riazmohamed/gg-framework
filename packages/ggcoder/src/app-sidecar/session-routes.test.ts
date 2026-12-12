@@ -17,6 +17,7 @@ function fakeContext(preview = "Fix the login bug") {
     goal: null,
     running: false,
     autopilot: false,
+    tldr: false,
     autopilotActive: false,
     runLifecycle: { state: "idle" },
     clientSeq: 0,

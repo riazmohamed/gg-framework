@@ -128,6 +128,8 @@ export interface ComposerProps {
   kenInputParts: { lead: string; token: string; rest: string } | null;
   attachInput: (el: HTMLTextAreaElement | null) => void;
   displayPlaceholder: string;
+  /** Double-check's prompt while an empty Enter would send it: the placeholder shows it. */
+  doubleCheck?: string | null;
   lastKeystrokeAtRef: MutableRefObject<number>;
   historyIndex: number | null;
   setHistoryIndex: Dispatch<SetStateAction<number | null>>;
@@ -238,6 +240,7 @@ export function Composer({
   kenInputParts,
   attachInput,
   displayPlaceholder,
+  doubleCheck = null,
   lastKeystrokeAtRef,
   historyIndex,
   setHistoryIndex,
@@ -469,6 +472,7 @@ export function Composer({
           <textarea
             ref={attachInput}
             data-composer-input=""
+            data-double-check={(!askQuestion && doubleCheck !== null) || undefined}
             className={`input${enhanceAnim ? " input-anim" : ""}${kenActive ? " input-ken" : ""}${
               shellMode ? " input-shell" : ""
             }${tokenSpans.length > 0 ? " input-tokened" : ""}`}
@@ -500,7 +504,7 @@ export function Composer({
                   ? "Ask anything\u2026"
                   : workspaceMode === "motion"
                     ? "Describe a video, paste a link, or drop a PDF\u2026"
-                    : displayPlaceholder
+                    : (doubleCheck ?? displayPlaceholder)
             }
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files);
