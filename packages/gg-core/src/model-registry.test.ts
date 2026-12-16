@@ -7,6 +7,7 @@ import {
   clearRuntimeModels,
   getAllModels,
   getModel,
+  getModelMedia,
   registerRuntimeModels,
   getAuthStorageKey,
   getAuthStorageKeys,
@@ -314,7 +315,7 @@ describe("GPT-6.2 Sol", () => {
       name: "GPT-6.2 Sol",
       provider: "openai",
       contextWindow: 1_050_000,
-      codexContextWindow: 272_000,
+      codexContextWindow: 500_000,
       maxOutputTokens: 128_000,
       supportsThinking: true,
       defaultThinkingLevel: "low",
@@ -330,6 +331,34 @@ describe("GPT-6.2 Sol", () => {
 });
 
 describe("GPT-6.3 Astra", () => {
+  it.each(["gpt-6.3-astra", "gpt-6.3-astra-fast"])(
+    "enables native media only on API keys for %s",
+    (model) => {
+      expect(getModelMedia(model)).toEqual({
+        supportsAudio: true,
+        supportsVideo: true,
+        videoByteLimit: 100 * 1024 * 1024,
+      });
+      expect(getModelMedia(model, "plan")).toEqual({
+        supportsAudio: false,
+        supportsVideo: false,
+        videoByteLimit: undefined,
+      });
+      expect(getModelMedia(model, undefined, "https://api.openai.com/v1/")).toEqual(
+        getModelMedia(model),
+      );
+      expect(getModelMedia(model, undefined, "https://proxy.example/v1")).toEqual({
+        supportsAudio: false,
+        supportsVideo: false,
+        videoByteLimit: undefined,
+      });
+      expect(getModelMedia("gpt-6.2-sol")).toMatchObject({
+        supportsAudio: false,
+        supportsVideo: false,
+      });
+    },
+  );
+
   it("replaces GPT-6.2 Astra and keeps the older Astra and 6.1 Sol ids retired", () => {
     expect(getModel("gpt-6.3-astra")?.name).toBe("GPT-6.3 Astra");
     expect(getModel("gpt-6.3-astra-fast")?.billing).toBeDefined();
@@ -350,6 +379,7 @@ describe("model registry context windows", () => {
   it.each([
     ["gpt-6.3-astra", 1_050_000],
     ["gpt-6.2-sol", 1_050_000],
+    ["gpt-6.1-terra", 1_050_000],
     ["gpt-6-luna", 1_050_000],
   ] as const)("uses the %s public API context window without an OAuth account", (model, limit) => {
     expect(getContextWindow(model, { provider: "openai" })).toBe(limit);
@@ -357,7 +387,8 @@ describe("model registry context windows", () => {
 
   it.each([
     ["gpt-6.3-astra", 272_000],
-    ["gpt-6.2-sol", 272_000],
+    ["gpt-6.2-sol", 500_000],
+    ["gpt-6.1-terra", 500_000],
     ["gpt-6-luna", 272_000],
   ] as const)("uses the %s Codex product window for OpenAI OAuth", (model, limit) => {
     const options = { provider: "openai" as const, accountId: "acct_123" };

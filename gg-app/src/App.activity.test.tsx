@@ -45,7 +45,10 @@ afterEach(() => {
 // What this window last told the others it's doing (report_window_session).
 const reports: Array<{ status: string }> = [];
 
-function harness(history: HistoryEntry[] = []): { emit: (event: SidecarEvent) => void } {
+function harness(
+  history: HistoryEntry[] = [],
+  queued?: AgentState["queued"],
+): { emit: (event: SidecarEvent) => void } {
   reports.length = 0;
   const listeners = new Set<(event: SidecarEvent) => void>();
   vi.spyOn(agent, "subscribe").mockImplementation((listener) => {
@@ -54,7 +57,7 @@ function harness(history: HistoryEntry[] = []): { emit: (event: SidecarEvent) =>
       listeners.delete(listener);
     };
   });
-  vi.spyOn(agent, "hasModelSource").mockResolvedValue(true);
+  vi.spyOn(agent, "modelSources").mockResolvedValue({ providers: [], local: true });
   const state: AgentState = {
     cwd: "/workspaces/activity",
     mode: "code",
@@ -62,6 +65,7 @@ function harness(history: HistoryEntry[] = []): { emit: (event: SidecarEvent) =>
     model: "claude-sonnet-4-6",
     contextWindow: 200_000,
     running: false,
+    queued,
   };
   mockWindows("main");
   mockIPC((command, args) => {
@@ -107,6 +111,163 @@ const word = () => document.querySelector(".working-word")?.textContent ?? null;
 const sessionOpen = () => screen.findByRole("meter", { name: "Context" }, { timeout: APP_BOOT_MS });
 
 describe("GG's activity in the chat", { timeout: TEST_MS }, () => {
+  it("skips the list on draft edits while the live row and unread marker still update", async () => {
+    const { emit } = harness([{ role: "user", text: "Existing question" }]);
+    const lists = vi.spyOn(await import("./TimeMarker"), "useTimeMarkers");
+    render(<App />);
+    const old = await screen.findByText(
+      "Existing question",
+      { selector: ".user-msg" },
+      { timeout: APP_BOOT_MS },
+    );
+    const chat = document.querySelector<HTMLElement>(".transcript")!;
+    const input = document.querySelector<HTMLTextAreaElement>(".inputrow textarea")!;
+    Object.defineProperties(chat, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } });
+    chat.scrollTop = 600;
+    fireEvent.wheel(chat, { deltaY: -100 });
+    fireEvent.scroll(chat);
+    act(() => emit(ev("run_start")));
+    act(() => emit(ev("text_delta", { text: "First words" })));
+    await waitFor(() => expect(chat.textContent).toContain("First words"));
+    const marker = chat.querySelector(".transcript-new-marker")!;
+    const live = marker.nextElementSibling;
+    expect(live?.textContent).toContain("First words");
+    expect(lists).toHaveBeenCalled();
+    lists.mockClear();
+    for (const value of ["d", "dr", "dra", "draft"]) fireEvent.change(input, { target: { value } });
+    expect(lists).not.toHaveBeenCalled();
+    act(() => emit(ev("text_delta", { text: " and more" })));
+    await waitFor(() => expect(live?.textContent).toContain("First words and more"));
+    expect(input.value).toBe("draft");
+    expect(chat.scrollTop).toBe(600);
+    expect(chat.querySelector(".transcript-new-marker")).toBe(marker);
+    fireEvent.click(screen.getByRole("button", { name: "You have new chats" }));
+    expect(chat.querySelector(".transcript-new-marker")).toBeNull();
+    expect(chat.contains(live)).toBe(true);
+    expect(screen.getByText("Existing question", { selector: ".user-msg" })).toBe(old);
+  });
+
+  it("keeps a desktop send made while a reconnect is reading older history", async () => {
+    const { emit } = harness([{ role: "user", text: "Earlier" }]);
+    render(<App />);
+    await sessionOpen();
+    let finish!: (history: HistoryEntry[]) => void;
+    const pending = new Promise<HistoryEntry[]>((resolve) => {
+      finish = resolve;
+    });
+    const read = vi.spyOn(agent, "listHistory").mockReturnValueOnce(pending);
+    act(() => {
+      emit(ev("connection_lost"));
+      emit(ev("ready", { running: false }));
+    });
+    expect(read).toHaveBeenCalledOnce();
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "New prompt" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByText("New prompt", { selector: ".user-msg" })).toBeTruthy();
+    await act(async () =>
+      finish([
+        { role: "user", text: "Earlier" },
+        { role: "assistant", text: "Missed reply" },
+      ]),
+    );
+    expect(await screen.findByText("Missed reply")).toBeTruthy();
+    expect(screen.getAllByText("New prompt", { selector: ".user-msg" })).toHaveLength(1);
+  });
+
+  it("ignores a superseded reconnect and does not resurrect a queue cancelled during the read", async () => {
+    const queued = {
+      count: 1,
+      messages: [{ id: "q1", text: "queued image", images: ["data:image/png;base64,AAAA"] }],
+    };
+    const { emit } = harness([{ role: "user", text: "Earlier" }], queued);
+    render(<App />);
+    await screen.findByLabelText("Open attached image");
+    let first!: (history: HistoryEntry[]) => void;
+    let latest!: (history: HistoryEntry[]) => void;
+    vi.spyOn(agent, "listHistory")
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          first = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          latest = resolve;
+        }),
+      );
+    act(() => {
+      emit(ev("connection_lost"));
+      emit(ev("ready", { running: true, queued }));
+      emit(ev("connection_lost"));
+      emit(ev("ready", { running: true, queued }));
+      emit(ev("queued", { count: 0, messages: [], cancelledId: "q1" }));
+    });
+    await act(async () => latest([{ role: "user", text: "Current" }]));
+    await act(async () => first([{ role: "user", text: "Stale" }]));
+    expect(screen.getByText("Current", { selector: ".user-msg" })).toBeTruthy();
+    expect(screen.queryByText("Stale")).toBeNull();
+    expect(screen.queryByLabelText("Open attached image")).toBeNull();
+  });
+
+  it("restores a slash-command image, an answered question and the pending image only once", async () => {
+    const src = "data:image/png;base64,AAAA";
+    const queued = { count: 1, messages: [{ id: "q1", text: "also this", images: [src] }] };
+    const { emit } = harness(
+      [
+        { role: "user", text: "/check", command: true, images: [src] },
+        {
+          role: "assistant",
+          text: "",
+          ask: {
+            prompt: { id: "call", questions: [{ id: "q", question: "Which?", kind: "text" }] },
+            answers: { q: "Green" },
+          },
+        },
+      ],
+      queued,
+    );
+    render(<App />);
+    await sessionOpen();
+    expect(
+      await screen.findByText("Green", { selector: ".ask-answered-bubble .shimmer-text" }),
+    ).toBeTruthy();
+    expect(screen.getAllByLabelText("Open attached image")).toHaveLength(2);
+    expect(screen.queryByText("Edit")).toBeNull();
+    act(() => emit(ev("queued", { count: 0, messages: [], returnedIds: ["q1"] })));
+    expect(screen.getAllByLabelText("Open attached image")).toHaveLength(1);
+    expect(screen.queryByText("also this")).toBeNull();
+  });
+
+  it("targets the latest queue entry and restores its text into the edited draft only after confirmation", async () => {
+    const text = "queued note";
+    const { emit } = harness([], { count: 1, messages: [{ id: "first", text }] });
+    const mode = vi.spyOn(agent, "setQueuedMode").mockResolvedValue(true);
+    let confirm!: (ok: boolean) => void;
+    const cancel = vi.spyOn(agent, "cancelQueued").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          confirm = resolve;
+        }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByText("Send next", {}, { timeout: APP_BOOT_MS }));
+    expect(mode).toHaveBeenCalledExactlyOnceWith("first", "next");
+    act(() =>
+      emit(ev("queued", { count: 1, messages: [{ id: "replacement", text, next: true }] })),
+    );
+    expect(screen.getByText("Steer")).toBeTruthy();
+    fireEvent.click(screen.getByText("Edit"));
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("replacement");
+    const input = document.querySelector<HTMLTextAreaElement>(".inputrow textarea")!;
+    fireEvent.change(input, { target: { value: "draft" } });
+    act(() => emit(ev("queued", { count: 0, messages: [], cancelledId: "replacement" })));
+    expect(screen.queryByText("Steer")).toBeNull();
+    expect(input.value).toBe("draft");
+    await act(async () => confirm(true));
+    expect(input.value).toBe(`draft\n\n${text}`);
+  });
+
   it("reopens a session's tool calls as a folded block that opens to its rows", async () => {
     harness([
       { role: "user", text: "fix the build", at: 1_000 },

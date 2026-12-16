@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ShellHeadContext } from "./shell-head";
-import { IconRail, NEW_LABEL, type IconRailProps } from "./IconRail";
+import { IconRail, NEW_LABEL, type IconRailProps, type RailPlace } from "./IconRail";
 import { SessionSidebar, type SessionSidebarProps } from "./SessionSidebar";
-import { SolarIcon } from "./SolarIcon";
+import type { SidebarView } from "./useWindowSessions";
+import { Icon } from "./Icon";
 import { AppBrand } from "./AppBrand";
 import { workspaceProductName } from "./agent";
 import { usePeekOpen, type ShellLayout } from "./useShell";
@@ -74,40 +75,51 @@ function SideToggle({
   const label = `${shown ? "Hide" : "Show"} sidebar (⌘B)`;
   return (
     <button type="button" className="ghost" aria-label={label} title={label} onClick={onClick}>
-      <SolarIcon name="side" />
+      <Icon name="side" />
     </button>
   );
 }
 
-/** The product name beside the sidebar toggle, named for the mode the sidebar shows. */
-// Every name the brand spot shows (one per mode): it holds the widest, so the Dev pill never moves.
-/** Play's name: Play has no workspace of its own, only its team list. */
-const PLAY_NAME = "GG Play";
+const BRAND_NAMES = {
+  home: "GG Home",
+  code: workspaceProductName("code"),
+  chat: workspaceProductName("chat"),
+  motion: workspaceProductName("motion"),
+  goal: workspaceProductName("code", true),
+  play: "GG Play",
+};
+const RESERVED_NAMES = Object.values(BRAND_NAMES);
 
-const BRAND_NAMES = [
-  workspaceProductName("code"),
-  workspaceProductName("chat"),
-  workspaceProductName("motion"),
-  workspaceProductName("code", true),
-  PLAY_NAME,
-];
+// The lit rail key names the logo: the sidebar lags a switch (Home's list read GG Coder on the way to Play).
+export function brandView(
+  current: RailPlace,
+  view: SidebarView = "code",
+  list = false,
+): keyof typeof BRAND_NAMES {
+  switch (current) {
+    case "home":
+    case "play":
+    case "code":
+    case "chat":
+    case "goal":
+    case "motion":
+      return current;
+    case "new":
+      return "code";
+    default:
+      return list ? "play" : view;
+  }
+}
 
 function Brand({
   view = "code",
 }: {
-  readonly view?: SessionSidebarProps["view"] | "play";
+  readonly view?: keyof typeof BRAND_NAMES;
 }): React.ReactElement {
   // One box, so the spacing around it never sits between the name and the Dev pill.
   return (
-    <span className="brand" data-tauri-drag-region>
-      <AppBrand
-        name={
-          view === "play"
-            ? PLAY_NAME
-            : workspaceProductName(view === "goal" ? "code" : view, view === "goal")
-        }
-        reserve={BRAND_NAMES}
-      />
+    <span className="brand" data-home={view === "home" || undefined} data-tauri-drag-region>
+      <AppBrand name={BRAND_NAMES[view]} reserve={RESERVED_NAMES} />
       {/* Tells a dev build apart from the installed app running beside it. */}
       {import.meta.env.DEV && (
         <span className="dev-pill" title="Development build">
@@ -209,6 +221,7 @@ export function AppShell({
       newCurrent={rail.current === "new"}
     />
   );
+  const brand = <Brand view={brandView(rail.current, sidebar.view, Boolean(list))} />;
   const left = (
     <div className="lcol">
       <div className="lstrip" data-tauri-drag-region>
@@ -216,7 +229,7 @@ export function AppShell({
         {!side && (
           <>
             <SideToggle shown onClick={onToggleSidebar} />
-            <Brand view={list ? "play" : sidebar.view} />
+            {brand}
           </>
         )}
         <span className="grow" data-tauri-drag-region />
@@ -276,7 +289,7 @@ export function AppShell({
           {!side && (
             <>
               <SideToggle shown={peek} onClick={onToggleSidebar} />
-              <Brand view={list ? "play" : sidebar.view} />
+              {brand}
             </>
           )}
           {/* The rail has its own + beside the panel; only a solo window needs one up here. */}
@@ -288,7 +301,7 @@ export function AppShell({
               title={rail.newLabel ?? NEW_LABEL.code}
               onClick={rail.onNewSession}
             >
-              <SolarIcon name="add" />
+              <Icon name="add" />
             </button>
           )}
           <div className="wtitle" data-tauri-drag-region ref={headSlot ? setTitleSlot : undefined}>

@@ -41,6 +41,7 @@ import {
   loadBundledSkill,
 } from "@kenkaiiii/gg-engine/internal/core/skills.js";
 import {
+  chatSessionOwner,
   chatWorkspaceDir,
   createChatAgent,
   parseChatAgentId,
@@ -158,7 +159,7 @@ import { ASK_USER_TIMEOUT_MS } from "@kenkaiiii/gg-engine/internal/core/ask-user
 import { createUsageService } from "./app-sidecar/usage.js";
 import { daemonReadBody, daemonJson, json } from "./app-sidecar/http.js";
 import { runJsonModeIfRequested } from "./app-sidecar/json-mode.js";
-import { createDetachedSessions, reattachConversation } from "./app-sidecar/detached-sessions.js";
+import { createDetachedSessions } from "./app-sidecar/detached-sessions.js";
 import {
   type SseClient,
   type WorkspaceMode,
@@ -206,7 +207,12 @@ import {
   recordJob,
   unreadProjects,
 } from "@kenkaiiii/gg-engine/internal/core/play-channels.js";
-import type { PlayChannel, PlayMemory, PlayRiskyKind } from "@kenkaiiii/gg-protocol";
+import type {
+  PlayChannel,
+  PlayMemory,
+  PlayRiskyKind,
+  SessionContinuation,
+} from "@kenkaiiii/gg-protocol";
 import {
   channelProjectsNote,
   channelPromptTail,
@@ -261,7 +267,7 @@ import {
   setupNote,
 } from "./app-sidecar/worktrees.js";
 import { readCheckoutRecord } from "@kenkaiiii/gg-engine/internal/core/checkout-record.js";
-import { handleRunControlRoutes } from "./app-sidecar/run-control-routes.js";
+import { handleRunControlRoutes, stopActiveRun } from "./app-sidecar/run-control-routes.js";
 import { handleAuthRoutes } from "./app-sidecar/auth-routes.js";
 import { handleIntegrationRoutes } from "./app-sidecar/integration-routes.js";
 import { handleMcpRoutes } from "./app-sidecar/mcp-routes.js";
@@ -833,6 +839,11 @@ async function main(): Promise<void> {
       await run;
     },
     lastAnswer: () => ctx.lastAnswer?.() ?? "",
+    wasStopped: () => ctx.lastRunOutcome() === "aborted",
+    release: () => {
+      // Stopped before prompt() could detach the newly opened session.
+      if (headlessPlay.delete(ctx.id) && !detachSession(ctx.id)) void closeSession(ctx.id);
+    },
   });
   // A channel's captain, opened headless when no window has it.
   const channelOpening = new Map<string, Promise<SessionContext>>();
@@ -882,6 +893,7 @@ async function main(): Promise<void> {
     playStateTimer.unref?.();
   }
   const playMail = createPlayMail({
+    sessions: () => sessions.values(),
     channels: () => readChannels(playDir),
     // Every job gets a fresh coder: its job text carries all it needs.
     openCoder: async (channel, project) => {
@@ -937,6 +949,7 @@ async function main(): Promise<void> {
           ),
       ),
       startJob: (input) => playMail.startJob(channelId, input, leadName),
+      stopJob: (project) => playMail.stopJob(channelId, project),
       channelStatus: async () => {
         const state = await buildPlayState(playRoutes);
         const channel = state.channels.find((c) => c.id === channelId);
@@ -1098,12 +1111,10 @@ async function main(): Promise<void> {
       })),
     headless: headlessPlay,
     channelIdOfDir: (cwd) => channelIdOfDir(paths.agentDir, cwd),
-    reattach: (sessionPath, mode, chatAgent, cwd) =>
-      reattachConversation(detached, sessionPath, mode, chatAgent, (stale) =>
-        new SessionManager(paths.sessionsDir).resolveCanonicalSession(stale, cwd),
-      ),
-    findHeld: (sessionPath, mode, chatAgent, opts) =>
-      holds.findHeld(sessionPath, mode, chatAgent, opts),
+    newestCheckpoint: (file, cwd) =>
+      new SessionManager(paths.sessionsDir).resolveCanonicalSession(file, cwd),
+    reattach: detached.reattach,
+    findHeld: holds.findHeld,
   });
   /** Open a conversation for a window or phone: hand back a live one, else create it. */
   const openClientSession = async (
@@ -1118,7 +1129,7 @@ async function main(): Promise<void> {
         : (process.env.GG_APP_CWD ?? process.cwd());
     const sessionPath =
       typeof body.sessionPath === "string" && body.sessionPath ? body.sessionPath : undefined;
-    const liveId = await liveSessionFor(mode, chatAgent, requestedCwd, sessionPath, client);
+    const liveId = await liveSessionFor(mode, requestedCwd, sessionPath, client);
     const live = liveId ? sessions.get(liveId) : undefined;
     if (live) {
       // A client has it now: it lets go like any other, never as a headless Play session.
@@ -1802,6 +1813,9 @@ async function createSession(
     onEvent: (type, data) => runProgress.note(type, data),
   });
   function broadcast(type: string, data: unknown): void {
+    if (type === "session_reset" && data && typeof data === "object") {
+      data = { ...data, conversationId: session.getState().conversationId };
+    }
     sendEvent(type, data);
     if (type === "session_reset" && playChannel) {
       refreshCaptainTail?.();
@@ -2139,6 +2153,10 @@ async function createSession(
       return { skills: guide ? [...found.skills, guide] : found.skills, blocked: found.blocked };
     };
     const chatSkills = await loadChatSkills();
+    // Start with the folder's agent; a saved handoff takes over once the transcript loads.
+    if (resumeSessionPath) {
+      chatAgent = chatSessionOwner(paths.sessionsDir, resumeSessionPath) ?? chatAgent;
+    }
     session = createChatAgent(chatAgent, {
       ...baseSessionOptions,
       sessionsDir: paths.sessionsDir,
@@ -2853,6 +2871,7 @@ async function createSession(
   session.eventBus.on("security_notice", (d) => broadcast("security_notice", d));
   session.eventBus.on("security_block", (d) => broadcast("security_block", d));
   session.eventBus.on("checkout_notice", (d) => broadcast("checkout_notice", d));
+  session.eventBus.on("cache_warning", (d) => broadcast("cache_warning", d));
   // Fires BEFORE the candidate final answer streams. The webview holds assistant
   // text back while armed, so an injected follow-up supersedes a draft that was never
   // painted instead of deleting one the user already started reading.
@@ -2865,6 +2884,10 @@ async function createSession(
   });
   session.eventBus.on("compaction_start", (d) => broadcast("compaction_start", d));
   session.eventBus.on("compaction_end", (d) => broadcast("compaction_end", d));
+  // Other windows may still list the old file, even for a background run.
+  session.eventBus.on("session_continued", (d: SessionContinuation) =>
+    broadcastAll("session_continued", d),
+  );
 
   // Keep the computer awake while this window's agent works: owned runs and
   // autopilot cycles (RunLifecycle state), Ken replies, and background
@@ -2925,7 +2948,7 @@ async function createSession(
     },
   );
   const cancelledRunEndGenerations = new Set<number>();
-  let pendingCancelDrain: { generation: number; text: string } | null = null;
+  let pendingCancelDrain: SessionRouteContext["pendingCancelDrain"] = null;
   // Wakes an idle session for its own failed background work; set up once the
   // run machinery below exists. Null outside the coding agent.
   let idleWake: IdleWakeController | null = null;
@@ -3222,6 +3245,7 @@ async function createSession(
     // Stop means "stop acting on your own" — that includes background alerts.
     idleWake?.noteStop();
     abort.abort();
+    void deviceState?.cancelRecording();
     // An MCP tool call parked on user input is not cancelled by the signal —
     // the promise lives in the bridge. Release it, or the aborted turn's tool
     // call never returns. Same for a question parked on the user.
@@ -3250,6 +3274,7 @@ async function createSession(
     const cancelled = runLifecycle.isCancellationRequested(generation);
     const settlement = runLifecycle.settle(generation, outcome);
     if (!settlement.settled) return cancelled;
+    void deviceState?.cancelRecording();
     // An Autopilot cycle settles as completed even when one of its runs failed.
     lastRunOutcome = cancelled ? "aborted" : lastRunOutcome === "failed" ? "failed" : outcome;
     // A replacement signal is safe only after the provider-backed owner settled.
@@ -4377,12 +4402,32 @@ async function createSession(
     kenAutoSession?.stopBackgroundProcesses();
   }
 
+  let startingPlayPrompt = false;
+  async function stopPlayCoder(): Promise<"cancelled" | "idle" | "failed"> {
+    if (!isBusy() && !asks.openIds().length && pendingPlanPath === null) return "idle";
+    clearPendingPlan();
+    if (runLifecycle.running)
+      return (await stopActiveRun(routeCtx, "captain", { keepQueue: true })).result.status;
+    // The prompt may still be opening, or only its deferred questions or workers remain.
+    const starting = startingPlayPrompt;
+    startingPlayPrompt = false;
+    idleWake?.noteStop();
+    asks.cancelAll();
+    await session.interruptSubAgents();
+    deps.onPlayChange();
+    return !starting && isBusy() ? "failed" : "cancelled";
+  }
+
   // A Play message: a prompt the daemon starts, its bubble marked with who sent it.
   // Claimed synchronously, so the session reads as busy from the first moment.
   const playPrompt = async (text: string, hint: PlayHint): Promise<void> => {
     if (running || autopilotActive || !runClaim.claim()) throw new Error("This session is busy.");
     try {
+      startingPlayPrompt = true;
       await session.persistAppMarker("user_hint", hint, 1).catch(() => {});
+      if (savedLocalModelPending) await savedLocalModelPending;
+      if (!startingPlayPrompt) return;
+      startingPlayPrompt = false;
       broadcast("play_prompt", { text, ...hint });
       mailTurn = true;
       try {
@@ -4406,6 +4451,7 @@ async function createSession(
     },
     playChannelId: playChannel?.id ?? playCoder?.channel.id ?? null,
     playProject: playCoder?.project ?? null,
+    ...(playCoder ? { stopPlayCoder } : {}),
     asks,
     ...(isPlaySession
       ? { playPrompt, lastAnswer: () => lastAssistantText(session.getMessages()) }

@@ -1,3 +1,4 @@
+import type { StoppedDraft } from "@kenkaiiii/gg-protocol";
 import type http from "node:http";
 import { resolveFastModeModel, type Provider, type ThinkingLevel } from "@kenkaiiii/gg-ai";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@kenkaiiii/gg-core";
 import { openCodeCatalogs } from "@kenkaiiii/gg-engine/internal/core/opencode-catalog-store.js";
 import { setGoalStopped } from "@kenkaiiii/gg-engine/internal/core/goals-store.js";
+import { draftAttachment } from "./attachments.js";
 import { readBody, json } from "./http.js";
 import {
   ALL_PROVIDERS,
@@ -43,13 +45,14 @@ export function stopSource(raw: string | null): string | null {
  * Stop the run in flight. Unless `keepQueue`, the queue drains into the
  * draft once per run; a stopped run leaves a "stopped" row saying how.
  */
-async function stopActiveRun(
+export async function stopActiveRun(
   ctx: SessionRouteContext,
   source: string | null,
   opts: { keepQueue?: boolean } = {},
 ): Promise<{
   result: Awaited<ReturnType<SessionRouteContext["runLifecycle"]["cancel"]>>;
   drained: string;
+  draft?: StoppedDraft;
 }> {
   log("INFO", "run-control", "stop requested", {
     source: source ?? "unknown",
@@ -68,18 +71,37 @@ async function stopActiveRun(
   if (!opts.keepQueue) {
     const generation = ctx.runLifecycle.generation;
     if (!ctx.pendingCancelDrain || ctx.pendingCancelDrain.generation !== generation) {
-      ctx.pendingCancelDrain = { generation, text: ctx.session.drainQueue() };
-      ctx.broadcast("queued", { count: 0, messages: [] });
+      const draft: StoppedDraft = { ids: [], attachments: [] };
+      const text = ctx.session.drainQueue((id, attachments) => {
+        draft.ids.push(id);
+        for (const attachment of attachments) {
+          const { kind, name, mediaType, data } = draftAttachment(attachment);
+          // The redactor caps individual strings at 1M; only return bytes to the stopping client.
+          const chunks: string[] = [];
+          for (let i = 0; i < data.length; i += 524288) chunks.push(data.slice(i, i + 524288));
+          draft.attachments.push({ kind, name, mediaType, chunks });
+        }
+      });
+      ctx.pendingCancelDrain = { generation, text, ...(draft.ids.length ? { draft } : {}) };
+      ctx.broadcast("queued", {
+        count: 0,
+        messages: [],
+        ...(draft.ids.length ? { returnedIds: draft.ids } : {}),
+      });
     }
   }
+  const pending = opts.keepQueue ? null : ctx.pendingCancelDrain;
   const result = await ctx.runLifecycle.cancel(ctx.CANCEL_TIMEOUT_MS);
-  const drained = opts.keepQueue ? "" : (ctx.pendingCancelDrain?.text ?? "");
   if (result.status === "cancelled") {
     // The transcript says the run was stopped, and how, now and on reopen.
     void ctx.session.persistAppMarker("run_stopped", { source }).catch(() => {});
     ctx.broadcast("run_stopped", { source });
   }
-  return { result, drained };
+  return {
+    result,
+    drained: pending?.text ?? "",
+    ...(pending?.draft ? { draft: pending.draft } : {}),
+  };
 }
 
 function readQueuedId(raw: string, res: http.ServerResponse): Record<string, unknown> | null {
@@ -594,7 +616,7 @@ export function handleRunControlRoutes(
       const raw = await readBody(req, res);
       if (raw === null) return;
       const source = stopSource(raw);
-      const { result, drained } = await stopActiveRun(ctx, source);
+      const { result, drained, draft } = await stopActiveRun(ctx, source);
       if (result.status === "failed") {
         ctx.broadcast("cancel_failed", {
           error: "cancel_failed",
@@ -606,6 +628,7 @@ export function handleRunControlRoutes(
           reason: result.reason,
           runState: ctx.runLifecycle.state,
           drained,
+          draft,
         });
         return;
       }
@@ -613,6 +636,7 @@ export function handleRunControlRoutes(
         cancelled: result.status === "cancelled",
         runState: ctx.runLifecycle.state,
         drained,
+        draft,
       });
       // A goal the user stopped stays stopped: reopening it mustn't rerun
       // the turn they cancelled as if the app had crashed mid-work.
@@ -667,15 +691,7 @@ export function handleRunControlRoutes(
     return true;
   }
 
-  // Accept an approved plan and begin implementation in a FRESH session
-  // (mirrors the CLI's handleApprovePlan). The plan-mode conversation — all the
-  // research, file reads, and exploration done while drafting — must NOT bleed
-  // into the build, or it bloats the context and distracts the model. So:
-  //   1. newSession() wipes history + starts a new session file.
-  //   2. setApprovedPlan() bakes the plan into the fresh system prompt so the
-  //      model emits `[DONE:n]` markers the plan-progress widget reads.
-  //   3. session_reset tells the webview to clear its transcript; it then runs
-  //      the "implement it now" prompt in the clean session.
+  // Leave planning research out of the build context but keep it in the displayed conversation.
   if (method === "POST" && url === "/plan/accept") {
     void readBody(req, res).then(async (raw) => {
       if (raw === null) return;
