@@ -11,6 +11,7 @@ import {
 import { setColorSchemePref, useColorSchemePref, type ColorSchemePref } from "./color-scheme";
 import { setHomeBackgroundEnabled, useHomeBackgroundEnabled } from "./home-background";
 import { useKeepAwake } from "./KeepAwakeButton";
+import { PhoneControlButton } from "./PhoneControlButton";
 import { isNotificationsEnabled, setNotificationsEnabled } from "./notifications";
 import { isSoundEnabled, playSound, setSoundEnabled } from "./sounds";
 import { useSettingsPageReady } from "./settings-ready";
@@ -161,7 +162,7 @@ export function EffectsSection(): React.ReactElement {
           }}
         />
       </SetRow>
-      <SetRow name="Home animation" desc="The dissolving title on the home screen">
+      <SetRow name="Home animation" desc="Animate Yaa and the ASCII headings on start pages">
         <Switch
           label="Home animation"
           checked={homeAnimation}
@@ -291,6 +292,14 @@ export function GeneralPage({
       </SetSection>
       <EffectsSection />
       <PowerSection />
+      <SetSection title="Phone control">
+        <SetRow
+          name="Phone control"
+          desc="Lets the pew2 phone app open chats here and type into them"
+        >
+          <PhoneControlButton />
+        </SetRow>
+      </SetSection>
       <SetSection title="Files">
         <SetRow
           name="Project folder"

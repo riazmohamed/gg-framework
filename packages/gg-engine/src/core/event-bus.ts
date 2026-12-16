@@ -1,4 +1,5 @@
 import type { AgentEvent } from "@abukhaled/gg-agent";
+import type { CacheWarning } from "@abukhaled/gg-protocol";
 import type { SubAgentSnapshot } from "./subagent-manager.js";
 
 // ── Event Map ──────────────────────────────────────────────
@@ -72,6 +73,8 @@ export interface BusEventMap {
   security_block: { rule: string; target: string };
   /** The window opened in another checkout for its branch (shown as a chat row). */
   checkout_notice: { text: string };
+  /** The prompt cache keeps missing for no known reason (once per chat per model): a chat row. */
+  cache_warning: CacheWarning;
 
   // Agent self-correction hooks (ideal review / verification / loop-break /
   // re-grounding). Carries only the semantic kind; the presentation layer owns
@@ -100,6 +103,7 @@ export interface BusEventMap {
 
   // Session lifecycle
   session_start: { sessionId: string };
+  session_continued: { from: string; to: string };
   model_change: { provider: string; model: string; supportsVideo?: boolean };
   compaction_start: { messageCount: number };
   compaction_end: {
@@ -152,11 +156,13 @@ function emptyListenerSets(): ListenerSets {
     security_notice: new Set(),
     security_block: new Set(),
     checkout_notice: new Set(),
+    cache_warning: new Set(),
     hook: new Set(),
     hook_armed: new Set(),
     subagent_state: new Set(),
     queue_drained: new Set(),
     session_start: new Set(),
+    session_continued: new Set(),
     model_change: new Set(),
     compaction_start: new Set(),
     compaction_end: new Set(),

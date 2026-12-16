@@ -27,6 +27,8 @@ import {
   resolveSessionToolResultCharLimit,
   resolveSessionTurnToolResultCharLimit,
 } from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { outputCapForRequest } from "@abukhaled/gg-engine/internal/core/compaction/policy.js";
+import type { CompactionRoute } from "./useContextCompaction.js";
 import { claudeCodeLoop } from "@abukhaled/gg-engine/internal/core/claude-code/loop.js";
 import type { ClaudeCodeProcess } from "@abukhaled/gg-engine/internal/core/claude-code/complete.js";
 import {
@@ -127,6 +129,7 @@ export interface AgentLoopOptions {
   toolsRef?: { readonly current: AgentTool[] };
   webSearch?: boolean;
   maxTokens: number;
+  getCompactionSettings?: () => { threshold?: number; compactAtTokens?: number };
   /** Whether the active model supports native image input. */
   supportsImages?: boolean;
   /** Whether the active model supports native video input. */
@@ -146,6 +149,7 @@ export interface AgentLoopOptions {
   transformContext?: (
     messages: Message[],
     options: TransformContextOptions,
+    route: CompactionRoute,
   ) => Message[] | Promise<Message[]>;
   /** Claude Code settings when this run goes through a Claude subscription, else null. */
   resolveClaudeCode?: () => Promise<ClaudeCodeProcess | null>;
@@ -284,7 +288,7 @@ export function useAgentLoop(
     ) => void;
     /** Polled when the agent would otherwise stop. Return a user message to
      *  inject and continue the loop (e.g. "continue with the next plan step"). */
-    getFollowUpMessages?: () => Message[] | null;
+    getFollowUpMessages?: AgentOptions["getFollowUpMessages"];
   },
 ): UseAgentLoopReturn {
   const onComplete = callbacks?.onComplete;
@@ -670,7 +674,14 @@ export function useAgentLoop(
             model: options.model,
             tools: options.toolsRef?.current ?? options.tools,
             webSearch: options.webSearch,
-            maxTokens: options.maxTokens,
+            maxTokens: outputCapForRequest({
+              provider: options.provider,
+              model: options.model,
+              maxTokens: options.maxTokens,
+              accountId,
+              claudeCode: Boolean(claudeCode),
+              ...options.getCompactionSettings?.(),
+            }),
             supportsImages: options.supportsImages,
             supportsVideo: options.supportsVideo,
             thinking: options.thinking,
@@ -683,6 +694,7 @@ export function useAgentLoop(
               ? {
                   resolveCredentials: async () => {
                     const live = await resolveCredentials();
+                    accountId = live.accountId;
                     lastResolvedApiKey.current = live.apiKey;
                     return live;
                   },
@@ -702,7 +714,7 @@ export function useAgentLoop(
             // the context — the re-grounding hook keys off this.
             transformContext: transformContext
               ? async (msgs, opts) => {
-                  const result = await transformContext(msgs, opts);
+                  const result = await transformContext(msgs, opts, { accountId, claudeCode });
                   if (result !== msgs && result.length < msgs.length) {
                     compactionOccurredRef.current = true;
                     // Each compaction is its own drift point: re-arm the note.

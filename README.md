@@ -1,9 +1,14 @@
+<h1 align="center">
+  <img src="gg-app/installer/logo.png" alt="" width="96"><br>
+  GG Coder
+</h1>
+
 <p align="center">
   <img src="docs/art/hero.png" alt="OG Coder: six things shipping, none of them waiting on you">
 </p>
 
 <p align="center">
-  <strong>Cause the other agents piss me off.</strong>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a>
 </p>
 
 <p align="center">
@@ -53,7 +58,6 @@ On a subscription, less usage means more work out of your plan. The same allowan
 - **Code:** a coding agent that plans, edits, runs your tests and tells you straight what it verified. Plan mode lets you review the plan before anything changes.
 - **Ken Autopilot:** reviews the coding work and keeps it going until it's actually done and checked, so you don't have to babysit it.
 - **GG Goals:** hand over a whole goal and walk away. It agrees the approach with you, then does the work, splitting big independent parts across a team of workers that run side by side, and keeps you posted until the goal is met. It works on any folder, not just code: research, documents, plans.
-- **Agent Steroids:** a local library of real, current open-source code. Your agent looks up how real projects solve a problem instead of guessing, offline and with no limits.
 - **Chat:** conversations that remember context.
 - **GG Motion:** turns your ideas into videos.
 - **Your models, your way:** sign in with Claude, ChatGPT, Gemini, Grok or Kimi subscriptions, use API keys for OpenAI, Anthropic, DeepSeek, GLM, MiniMax, OpenRouter and more, or run local models. A usage meter shows how much of your plan you've used.
@@ -82,6 +86,10 @@ On a subscription, less usage means more work out of your plan. The same allowan
 2. Open the app, connect your AI provider, and pick Code, Chat, or Motion.
 
 ## Build with the framework
+
+<a href="https://www.npmjs.com/package/@kenkaiiii/ggcoder"><img src="https://img.shields.io/npm/v/@kenkaiiii/ggcoder?style=flat&amp;label=CLI&amp;labelColor=1d62b5&amp;color=e4f2ff" alt="ggcoder npm version"></a>
+<a href="https://www.npmjs.com/package/@kenkaiiii/ggcoder"><img src="https://img.shields.io/npm/dm/@kenkaiiii/ggcoder?style=flat&amp;label=CLI%20downloads&amp;labelColor=1d62b5&amp;color=e4f2ff" alt="ggcoder npm downloads per month"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-e4f2ff?style=flat&amp;labelColor=1d62b5" alt="AGPL-3.0 License"></a>
 
 Want the engine without the desktop app? Use the same packages in your own apps. Install just what you need.
 

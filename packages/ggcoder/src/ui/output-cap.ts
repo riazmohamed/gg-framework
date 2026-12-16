@@ -1,5 +1,5 @@
 import type { Provider } from "@abukhaled/gg-ai";
-import { outputCapForRequest } from "@abukhaled/gg-engine/internal/core/agent-session.js";
+import { outputCapForRequest } from "@abukhaled/gg-engine/internal/core/compaction/policy.js";
 import { getModel } from "@abukhaled/gg-core";
 
 /**

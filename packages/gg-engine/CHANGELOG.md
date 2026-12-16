@@ -1,5 +1,123 @@
 # @kenkaiiii/gg-engine
 
+## 8.3.2
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.3.2
+- @kenkaiiii/gg-agent@8.3.2
+- @kenkaiiii/gg-core@8.3.2
+- @kenkaiiii/gg-protocol@8.3.2
+
+## 8.3.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.3.1
+- @kenkaiiii/gg-agent@8.3.1
+- @kenkaiiii/gg-core@8.3.1
+- @kenkaiiii/gg-protocol@8.3.1
+
+## 8.3.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.3.0
+- @kenkaiiii/gg-agent@8.3.0
+- @kenkaiiii/gg-core@8.3.0
+- @kenkaiiii/gg-protocol@8.3.0
+
+## 8.2.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.2.0
+- @kenkaiiii/gg-agent@8.2.0
+- @kenkaiiii/gg-core@8.2.0
+- @kenkaiiii/gg-protocol@8.2.0
+
+## 8.1.7
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.7
+- @kenkaiiii/gg-agent@8.1.7
+- @kenkaiiii/gg-core@8.1.7
+- @kenkaiiii/gg-protocol@8.1.7
+
+## 8.1.6
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.6
+- @kenkaiiii/gg-agent@8.1.6
+- @kenkaiiii/gg-core@8.1.6
+- @kenkaiiii/gg-protocol@8.1.6
+
+## 8.1.5
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.5
+- @kenkaiiii/gg-agent@8.1.5
+- @kenkaiiii/gg-core@8.1.5
+- @kenkaiiii/gg-protocol@8.1.5
+
+## 8.1.4
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.4
+- @kenkaiiii/gg-agent@8.1.4
+- @kenkaiiii/gg-core@8.1.4
+- @kenkaiiii/gg-protocol@8.1.4
+
+## 8.1.3
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.3
+- @kenkaiiii/gg-agent@8.1.3
+- @kenkaiiii/gg-core@8.1.3
+- @kenkaiiii/gg-protocol@8.1.3
+
+## 8.1.2
+
+### Patch Changes
+
+- Update GG Coder’s bundled setup guide for the new Yaa app icon and macOS and Windows installers.
+  - @kenkaiiii/gg-ai@8.1.2
+  - @kenkaiiii/gg-agent@8.1.2
+  - @kenkaiiii/gg-core@8.1.2
+  - @kenkaiiii/gg-protocol@8.1.2
+
+## 8.1.1
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.1
+- @kenkaiiii/gg-agent@8.1.1
+- @kenkaiiii/gg-core@8.1.1
+- @kenkaiiii/gg-protocol@8.1.1
+
+## 8.1.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.0
+- @kenkaiiii/gg-agent@8.1.0
+- @kenkaiiii/gg-core@8.1.0
+- @kenkaiiii/gg-protocol@8.1.0
+
+## 8.0.0
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.0.0
+- @kenkaiiii/gg-agent@8.0.0
+- @kenkaiiii/gg-core@8.0.0
+- @kenkaiiii/gg-protocol@8.0.0
+
 ## 7.16.1
 
 ### Patch Changes

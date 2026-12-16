@@ -10,7 +10,6 @@ export type CliSubcommandName =
   | "agent-home-login"
   | "agent-home"
   | "local"
-  | "steroids"
   | "openrouter"
   | "hf";
 
@@ -36,7 +35,6 @@ const SUBCOMMANDS_THAT_KEEP_ARGV: ReadonlySet<CliSubcommandName> = new Set([
   "doctor",
   "agent-home-login",
   "local",
-  "steroids",
   "openrouter",
   "hf",
 ]);
@@ -54,7 +52,6 @@ function isCliSubcommandName(value: string | undefined): value is CliSubcommandN
     value === "agent-home-login" ||
     value === "agent-home" ||
     value === "local" ||
-    value === "steroids" ||
     value === "openrouter" ||
     value === "hf"
   );

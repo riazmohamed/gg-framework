@@ -59,7 +59,7 @@ Same philosophy applies to tools. People collect MCPs like Pokemon. Slack MCP, G
 
 This doesn't help. It confuses the agent. More tool descriptions = more noise = worse tool selection. The model spends tokens reasoning about tools it will never call.
 
-OG Coder ships with no MCPs by default. Checking work against real-world code is a native tool instead: `steroids` finds production repos similar to yours so the agent can confirm API usage, library idioms, and patterns. It loads only when the agent asks for it, so it costs nothing until it's used. (On GLM, the Z.AI MCP servers that come with your key are connected automatically.)
+OG Coder ships with only one MCP server by default: grep.app GitHub code search, which `/compare` uses to check work against real-world code. (On GLM, the Z.AI MCP servers that come with your key are connected automatically.)
 
 You can still add your own MCPs in `~/.gg/mcp.json` or `.gg/mcp.json`. But start with less. You'll get better results.
 
@@ -134,7 +134,6 @@ Plus built-in workflows that ship with the binary:
 /setup-commit  # Generate a /commit command with quality checks
 /setup-ci      # Set up or harden CI for any stack
 /compare       # Compare your code against real-world code
-/steroids      # Index real repos like this project
 ```
 
 ---
@@ -154,7 +153,6 @@ OG Coder comes with a focused set of tools. Only six core tools — `read`, `wri
 | `tool_search`                     | Load an on-demand tool by capability                                                                   |
 | `find` / `ls`                     | Find files by glob pattern / list a directory                                                          |
 | `web_fetch` / `web_search`        | Fetch a URL / search the web                                                                           |
-| `steroids`                        | Find real production repos similar to yours and read how they do it                                    |
 | `source_path`                     | Locate an installed dependency's source                                                                |
 | `screenshot`                      | Open a URL / dev server in a headless browser and capture a PNG so the agent can see the rendered page |
 | `debug`                           | Drive the Node debugger                                                                                |

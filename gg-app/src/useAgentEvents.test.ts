@@ -14,6 +14,8 @@ vi.mock("./agent", () => ({
   listCommands: vi.fn().mockResolvedValue([]),
   listModels: vi.fn().mockResolvedValue([]),
   getState: vi.fn().mockResolvedValue({}),
+  // The payload check itself is covered in cache-warning.test.ts.
+  isCacheWarningEvent: (e: { type: string }) => e.type === "cache_warning",
 }));
 
 import { getState, listModels } from "./agent";
@@ -204,6 +206,31 @@ describe("useAgentEvents", () => {
         text: "how's it going?",
         attachments: [{ kind: "file", name: "spec.pdf" }],
       }),
+    ]);
+  });
+
+  it("shows a cache warning as an info row", () => {
+    const { hook, getItems } = setup();
+    act(() =>
+      hook.result.current.handleEvent(
+        ev("cache_warning", {
+          provider: "openai",
+          model: "gpt-6.3-astra",
+          modelName: "GPT-6.3 Astra",
+          reusePercent: 4,
+          turns: 3,
+          promptTokens: 85_000,
+        }),
+      ),
+    );
+    expect(getItems()).toEqual([
+      {
+        kind: "info",
+        id: expect.any(Number),
+        text: expect.stringContaining(
+          "Prompt caching isn't working for GPT-6.3 Astra: only 4% of the last 3 requests",
+        ),
+      },
     ]);
   });
 
@@ -698,11 +725,26 @@ describe("useAgentEvents", () => {
     expect(getState()?.sessionPath).toBe("/s/new.jsonl");
   });
 
-  it("keeps the conversation's title when an accepted plan's build resets the session", () => {
-    const { hook, getState } = setup(undefined, {
+  it("keeps planning messages and the approval when Autopilot starts the build", () => {
+    const { hook, getItems, pushUserItem } = setup();
+    pushUserItem("Plan the release", false);
+    act(() => {
+      hook.result.current.handleEvent(ev("autopilot_plan_accepted"));
+      hook.result.current.handleEvent(ev("session_reset", { planTotal: 0 }));
+    });
+    expect(getItems()).toMatchObject([
+      { kind: "user", text: "Plan the release" },
+      { kind: "autopilot", phase: "plan_approved" },
+    ]);
+  });
+
+  it("keeps the conversation and title when an accepted plan's build resets the context", () => {
+    const { hook, deps, getItems, pushUserItem, getState } = setup(undefined, {
       sessionTitle: "plan the thing",
       sessionPath: "/s/plan.jsonl",
     });
+    pushUserItem("plan the thing", false);
+    deps.pendingPlanDecisionRef.current = "accepted";
 
     act(() =>
       hook.result.current.handleEvent(
@@ -713,6 +755,10 @@ describe("useAgentEvents", () => {
         }),
       ),
     );
+    expect(getItems()).toMatchObject([
+      { kind: "user", text: "plan the thing" },
+      { kind: "plan_decision", decision: "accepted" },
+    ]);
     expect(getState()?.sessionTitle).toBe("plan the thing");
     // Regression: the build's file only arrived at the run's end, so the sidebar listed it twice.
     expect(getState()?.sessionPath).toBe("/s/build.jsonl");
@@ -1061,15 +1107,13 @@ describe("useAgentEvents", () => {
   it("retains an evidence limitation on an approved plan marker", () => {
     const { hook, getItems } = setup();
     act(() =>
-      hook.result.current.handleEvent(
-        ev("autopilot_plan_accepted", { reason: "Corpus unavailable." }),
-      ),
+      hook.result.current.handleEvent(ev("autopilot_plan_accepted", { reason: "Limited review." })),
     );
     expect(getItems()).toContainEqual(
       expect.objectContaining({
         kind: "autopilot",
         phase: "plan_approved",
-        reason: "Corpus unavailable.",
+        reason: "Limited review.",
       }),
     );
   });

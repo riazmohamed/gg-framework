@@ -1,5 +1,5 @@
 import type { StopSource } from "./run-stopped";
-import { SolarIcon } from "./SolarIcon";
+import { Icon } from "./Icon";
 import {
   useEffect,
   useId,
@@ -36,7 +36,7 @@ import { WorkingBeam } from "./WorkingBeam";
 import { sendKeyAction } from "./send-key";
 import { SendGlyph } from "./SendGlyph";
 import { DecodeText } from "./AsciiDecode";
-import { AskPanel, useAskPresence } from "./AskPanel";
+import { AskPanel } from "./AskPanel";
 import { askAllowsText, askPlaceholder, askValueOf, canAnswer, escAction } from "./ask-flow";
 import type { AskUserPrompt } from "./ask-user";
 
@@ -64,6 +64,7 @@ export interface ComposerProps {
   kenRunning: boolean;
   autopilotReviewing: boolean;
   cancelling: boolean;
+  frozenKey?: "stop" | "send";
   sendDisabled: boolean;
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
@@ -128,7 +129,7 @@ export interface ComposerProps {
   kenInputParts: { lead: string; token: string; rest: string } | null;
   attachInput: (el: HTMLTextAreaElement | null) => void;
   displayPlaceholder: string;
-  /** Double-check's prompt while an empty Enter would send it: the placeholder shows it. */
+  // During a switch the prompt can stay visible without accepting Enter.
   doubleCheck?: string | null;
   lastKeystrokeAtRef: MutableRefObject<number>;
   historyIndex: number | null;
@@ -189,6 +190,7 @@ export function Composer({
   kenRunning,
   autopilotReviewing,
   cancelling,
+  frozenKey,
   sendDisabled,
   input,
   setInput,
@@ -252,14 +254,13 @@ export function Composer({
   ask = null,
 }: ComposerProps): React.ReactElement {
   const keyAction = sendKeyAction({ shellMode, running, kenRunning, autopilotReviewing });
-  const askPresence = useAskPresence(ask);
   const askQuestion = ask ? (ask.prompt.questions[ask.page] ?? null) : null;
   const askReady = askQuestion !== null && ask !== null && canAnswer(askQuestion, ask.picks, input);
   const askLast = ask !== null && ask.page >= ask.prompt.questions.length - 1;
   const askEsc = ask ? escAction(ask.page, askReady || input.trim() !== "") : "none";
   // A question that takes no free text leaves the field read-only on that page.
   const askLocked = askQuestion !== null && !askAllowsText(askQuestion);
-  const stopping = keyAction !== "send";
+  const stopping = frozenKey === "stop" || keyAction !== "send";
   const [enhanceStir, setEnhanceStir] = useState(0);
   const listBase = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   // Menus hide while the message box or the window is out of focus; the typed
@@ -315,7 +316,7 @@ export function Composer({
         scheduleInvalid ? " schedule-invalid" : ""
       }${shellMode ? " shell-mode" : ""}`}
     >
-      <WorkingBeam active={running || kenRunning || autopilotReviewing} />
+      <WorkingBeam active={running || kenRunning || autopilotReviewing || frozenKey === "stop"} />
       {scheduleDraft && (
         <ScheduleHint input={input} caret={caret} onPickInterval={fillScheduleInterval} />
       )}
@@ -370,17 +371,18 @@ export function Composer({
           />
         ) : null}
       </FloatingSurface>
-      {askPresence.shown && (
+      {/* Gone in the same commit as the answer: a panel kept for an exit fade
+          held the box tall, so the chat rose for the answer and then dropped. */}
+      {ask && (
         <AskPanel
-          prompt={askPresence.shown.prompt}
-          page={askPresence.shown.page}
-          picks={askPresence.shown.picks}
-          deferred={askPresence.shown.deferred}
-          kenLeft={askPresence.shown.kenLeft}
-          onPick={askPresence.shown.onPick}
-          onClose={askPresence.shown.onClose}
+          prompt={ask.prompt}
+          page={ask.page}
+          picks={ask.picks}
+          deferred={ask.deferred}
+          kenLeft={ask.kenLeft}
+          onPick={ask.onPick}
+          onClose={ask.onClose}
           closesOnEsc={askEsc === "close"}
-          leaving={askPresence.leaving}
         />
       )}
       {/* An answer carries no attachments, files, skills or picked element. */}
@@ -431,7 +433,7 @@ export function Composer({
             aria-label="Attach files"
             onClick={() => fileInputRef.current?.click()}
           >
-            <SolarIcon name="add" size={16} />
+            <Icon name="add" size={16} />
           </button>
         )}
         {!ask && leadAction}
@@ -688,11 +690,12 @@ export function Composer({
           {!ask && (
             <button
               className={`icon-circle icon-circle-primary send-key${stopping ? " icon-circle-stop" : ""}`}
+              inert={frozenKey !== undefined}
               data-armed={(!stopping && !sendDisabled) || undefined}
               title={
                 shellMode
                   ? "Run command"
-                  : keyAction === "stop-run"
+                  : keyAction === "stop-run" || frozenKey === "stop"
                     ? "Stop the run"
                     : keyAction === "stop-ken"
                       ? "Stop Ken"
@@ -703,6 +706,7 @@ export function Composer({
               aria-label={shellMode ? "Run command" : undefined}
               disabled={shellMode ? sendDisabled : cancelling || (!stopping && sendDisabled)}
               onClick={() => {
+                if (frozenKey) return;
                 if (keyAction === "stop-run") requestCancel("button");
                 else if (keyAction === "stop-ken") void cancelKen();
                 else submit();

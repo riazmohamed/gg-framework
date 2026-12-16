@@ -26,6 +26,7 @@ import {
   planDeferredTools,
   supportsResponsesToolSearch,
 } from "./transform.js";
+import { openAIMedia } from "./openai-media.js";
 import { readSseStream } from "../utils/sse.js";
 import { providerFetch } from "../utils/provider-fetch.js";
 import { extractRequestIdFromMessage } from "../utils/request-id.js";
@@ -91,7 +92,6 @@ async function* runStream(
   const url = `${baseUrl}/responses`;
 
   const downgradedImages = downgradeUnsupportedImages(options.messages, options.supportsImages);
-  // The Responses API takes no video input.
   const downgraded = downgradeUnsupportedVideos(downgradedImages, options.supportsVideo);
   // Client tool search (GPT-5.4+, API keys only — the plan route rejects
   // `tool_search`): a promoted tool is loaded by a tool_search_output in the
@@ -111,10 +111,12 @@ async function* runStream(
       )
     : undefined;
   const liveTools = deferredPlan?.live ?? options.tools;
+  const media = openAIMedia(options);
   const { system, input } = toResponsesInput(downgraded, {
+    encodeMedia: media.encode,
     supportsImages: options.supportsImages,
     toolSearchLoads,
-    mapId: remapCallId,
+    mapId: createCallIdMapper(),
     ...(plan ? { toolNamespace: CHATGPT_PLAN_TOOL_NAMESPACE } : {}),
     // Stamped reasoning belongs to another transport (e.g. Grok's) and would
     // be rejected here; OpenAI's own items are never stamped.
@@ -126,8 +128,11 @@ async function* runStream(
     model: options.model,
     store: false,
     stream: true,
-    instructions: system,
-    input,
+    // GPT-6.2+ append top-level `instructions` after input and bill them uncached
+    // on every call; as the first developer message the prompt joins the cached prefix.
+    input: system
+      ? [{ role: "developer", content: [{ type: "input_text", text: system }] }, ...input]
+      : input,
     tool_choice: toResponsesToolChoice(options.toolChoice, liveTools),
     parallel_tool_calls: true,
     include: ["reasoning.encrypted_content"],
@@ -178,11 +183,22 @@ async function* runStream(
     Authorization: `Bearer ${options.apiKey}`,
     "User-Agent": getAppIdentity().userAgent,
   };
+  // Cache affinity: without a stable per-conversation session header, the
+  // ChatGPT plan route scatters a session's requests and misses the prompt cache.
+  const session = options.transportSessionId ?? options.promptCacheKey;
+  const sessionHeader = session ? normalizePromptCacheKey(session) : "";
+  if (/^[\x20-\x7e]+$/.test(sessionHeader)) headers["session-id"] = sessionHeader;
 
+  if (await media.upload()) {
+    body.tools = [
+      ...((body.tools ?? []) as unknown[]),
+      { type: "video_read", execution: "server" },
+    ];
+  }
   const json = JSON.stringify(mergeProviderOptions(body, options.providerOptions));
   providerDiag("openai_responses_request_body", { rawBytes: json.length, plan });
 
-  const response = await providerFetch(url, {
+  const response = await (options.fetch ?? providerFetch)(url, {
     method: "POST",
     headers,
     body: json,
@@ -292,21 +308,29 @@ async function* parseSSE(
  * dashes. Continued sessions can contain IDs from other transports/tools such
  * as `toolu_*` or `fc_tasks:153`.
  */
-function remapCallId(id: string, idMap: Map<string, string>): string {
-  const existing = idMap.get(id);
-  if (existing) return existing;
+function createCallIdMapper(): (id: string) => string {
+  const idMap = new Map<string, string>();
+  // Every issued ID reserves its spelling, even when it is itself a generated suffix.
+  const nextSuffix = new Map<string, number>();
+  return (id) => {
+    const existing = idMap.get(id);
+    if (existing) return existing;
 
-  const withPrefix =
-    id.startsWith("fc_") || id.startsWith("fc-") ? id : `fc_${id.replace(/^toolu_/, "")}`;
-  const sanitized = withPrefix.replace(/[^A-Za-z0-9_-]/g, "_");
-  let mapped = sanitized;
-  let suffix = 2;
-  const used = new Set(idMap.values());
-  while (used.has(mapped)) {
-    mapped = `${sanitized}_${suffix++}`;
-  }
-  idMap.set(id, mapped);
-  return mapped;
+    const withPrefix =
+      id.startsWith("fc_") || id.startsWith("fc-") ? id : `fc_${id.replace(/^toolu_/, "")}`;
+    const sanitized = withPrefix.replace(/[^A-Za-z0-9_-]/g, "_");
+    let mapped = sanitized;
+    let suffix = nextSuffix.get(sanitized);
+    if (suffix !== undefined) {
+      do {
+        mapped = `${sanitized}_${suffix++}`;
+      } while (nextSuffix.has(mapped));
+      nextSuffix.set(sanitized, suffix);
+    }
+    nextSuffix.set(mapped, 2);
+    idMap.set(id, mapped);
+    return mapped;
+  };
 }
 
 // ── Tool Conversion ────────────────────────────────────────

@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type OpenAI from "openai";
 import type {
   AssistantMessage,
+  AudioContent,
   CacheRetention,
   ContentPart,
   DocumentContent,
@@ -657,10 +658,9 @@ const NON_VISION_TOOL_IMAGE_PLACEHOLDER = "(tool image omitted: model does not s
 const NON_VIDEO_USER_PLACEHOLDER = "(video omitted: model does not support video)";
 
 /** Replace image/document blocks with a text placeholder (deduping consecutive placeholders). */
-function stripImages<T extends TextContent | ImageContent | VideoContent | DocumentContent>(
-  content: T[],
-  placeholder: string,
-): (Exclude<T, ImageContent | DocumentContent> | TextContent)[] {
+function stripImages<
+  T extends TextContent | ImageContent | AudioContent | VideoContent | DocumentContent,
+>(content: T[], placeholder: string): (Exclude<T, ImageContent | DocumentContent> | TextContent)[] {
   const out: (Exclude<T, ImageContent | DocumentContent> | TextContent)[] = [];
   let lastWasPlaceholder = false;
   for (const block of content) {
@@ -677,10 +677,10 @@ function stripImages<T extends TextContent | ImageContent | VideoContent | Docum
 
 /** Replace video blocks with a text placeholder (deduping consecutive placeholders). */
 function stripVideos(
-  content: (TextContent | ImageContent | VideoContent | DocumentContent)[],
+  content: (TextContent | ImageContent | AudioContent | VideoContent | DocumentContent)[],
   placeholder: string,
-): (TextContent | ImageContent | DocumentContent)[] {
-  const out: (TextContent | ImageContent | DocumentContent)[] = [];
+): (TextContent | ImageContent | AudioContent | DocumentContent)[] {
+  const out: (TextContent | ImageContent | AudioContent | DocumentContent)[] = [];
   let lastWasPlaceholder = false;
   for (const block of content) {
     if (block.type === "video") {

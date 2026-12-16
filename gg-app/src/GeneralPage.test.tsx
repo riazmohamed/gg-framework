@@ -12,6 +12,7 @@ vi.mock("./agent", () => ({
   getKeepAwake: vi.fn(() => Promise.resolve(true)),
   setKeepAwake: vi.fn((on: boolean) => Promise.resolve(on)),
 }));
+vi.mock("./PhoneControlButton", () => ({ PhoneControlButton: () => null }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: vi.fn(() => Promise.resolve("1.2.3")) }));
 

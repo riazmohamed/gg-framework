@@ -13,13 +13,17 @@ import {
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
-import { isNotificationsEnabled } from "./notifications";
+import { isNotificationsEnabled, setNotificationsEnabled } from "./notifications";
 import { parseFeatureMapSnapshot } from "./feature-map";
+import { toast } from "./toast";
 import { parseFixAllState } from "./fix-all";
+import { isGitHubPage, isGitOverview } from "./git-overview";
 import { parsePlayMemorySnapshot } from "./play-memory";
 import type {
   BackgroundSession,
+  CacheWarning,
   BackgroundSessionEnd,
+  SessionContinuation,
   LivePreviewActivity,
   LivePreviewStatus,
   HfPullState,
@@ -58,6 +62,8 @@ import type {
   McpAddedServer,
   McpImportSource,
   GitHubItem,
+  GitHubListKind,
+  GitHubPage,
   ChangedFile,
   GitOverview,
   GitHubCI,
@@ -102,6 +108,9 @@ import type {
   AgentStreamInput,
   AgentStreamOwner,
   VisualMedia,
+  QueuedMessage,
+  StoppedDraft,
+  AnsweredQuestion,
   PhoneStatus,
 } from "@abukhaled/gg-protocol";
 export type {
@@ -130,6 +139,7 @@ export type {
   PrStatus,
   BackgroundSession,
   BackgroundSessionEnd,
+  SessionContinuation,
   LivePreviewActivity,
   LivePreviewStatus,
   HfPullState,
@@ -168,6 +178,8 @@ export type {
   McpAddedServer,
   McpImportSource,
   GitHubItem,
+  GitHubListKind,
+  GitHubPage,
   ChangedFile,
   GitOverview,
   GitHubCI,
@@ -235,6 +247,15 @@ export interface SidecarEvent {
   data: unknown;
 }
 
+export function isSessionContinuation(
+  event: SidecarEvent,
+): event is SidecarEvent & { data: SessionContinuation } {
+  if (event.type !== "session_continued" || !event.data || typeof event.data !== "object")
+    return false;
+  const { from, to } = event.data as Partial<SessionContinuation>;
+  return typeof from === "string" && !!from && typeof to === "string" && !!to && from !== to;
+}
+
 export interface MemoryChangeEvent extends SidecarEvent {
   type: "memory_change";
   data: { count: number };
@@ -260,6 +281,29 @@ export function isMemoryChangeEvent(event: SidecarEvent): event is MemoryChangeE
     typeof event.data === "object" &&
     event.data !== null &&
     typeof (event.data as { count?: unknown }).count === "number"
+  );
+}
+
+export type { CacheWarning } from "@abukhaled/gg-protocol";
+
+export interface CacheWarningEvent extends SidecarEvent {
+  type: "cache_warning";
+  data: CacheWarning;
+}
+
+/** A `cache_warning` event carrying every field the chat row needs. */
+export function isCacheWarningEvent(event: SidecarEvent): event is CacheWarningEvent {
+  if (event.type !== "cache_warning" || typeof event.data !== "object" || !event.data) {
+    return false;
+  }
+  const data = event.data as Record<string, unknown>;
+  return (
+    typeof data.provider === "string" &&
+    typeof data.model === "string" &&
+    typeof data.modelName === "string" &&
+    Number.isFinite(data.reusePercent) &&
+    Number.isFinite(data.turns) &&
+    Number.isFinite(data.promptTokens)
   );
 }
 
@@ -328,6 +372,8 @@ export interface AgentState {
   chatAgent?: ChatAgentId;
   /** The session's first user prompt; a chat window's title. Absent until there is one. */
   sessionTitle?: string;
+  /** Stable across checkpoint files. Older sidecars only supply the path. */
+  conversationId?: string;
   /** The open session's file; empty until its first message is saved. */
   sessionPath?: string;
   running: boolean;
@@ -875,6 +921,18 @@ export async function openUrl(url: string): Promise<void> {
 let notifyAllowed = false;
 let notifyAsked = false;
 
+export async function enableNotifications(): Promise<boolean> {
+  try {
+    notifyAsked = true;
+    notifyAllowed = (await isPermissionGranted()) || (await requestPermission()) === "granted";
+    setNotificationsEnabled(notifyAllowed);
+    return notifyAllowed;
+  } catch (e) {
+    await logError(`Notification permission failed: ${String(e)}`);
+    return false;
+  }
+}
+
 /** Show an OS notification when the user has them switched on. */
 export async function notify(title: string, body: string): Promise<void> {
   if (!isNotificationsEnabled()) return;
@@ -913,6 +971,7 @@ export async function openProjectPath(path: string): Promise<void> {
   try {
     await invoke("open_project_path", { path: decoded });
   } catch (e) {
+    toast(`Couldn't open ${decoded}: ${String(e)}`, "error");
     await logError(`open_project_path failed: ${String(e)}`);
   }
 }
@@ -1167,6 +1226,7 @@ export interface CancelResult {
   cancelled: boolean;
   runState: "idle" | "running" | "cancelling";
   drained: string;
+  draft?: StoppedDraft;
 }
 
 export interface CancelFailure {
@@ -1175,6 +1235,7 @@ export interface CancelFailure {
   runState?: "running" | "cancelling";
   message?: string;
   drained?: string;
+  draft?: StoppedDraft;
 }
 
 export class AgentCancelError extends Error {
@@ -1204,7 +1265,7 @@ export async function cancel(source: StopSource): Promise<CancelResult> {
     return await invoke<CancelResult>("agent_cancel", { source });
   } catch (error) {
     const failure = parseCancelFailure(error);
-    await logError(`agent_cancel failed: ${JSON.stringify(failure)}`);
+    await logError(`agent_cancel failed: ${failure.reason ?? failure.error}`);
     throw new AgentCancelError(failure);
   }
 }
@@ -1322,6 +1383,7 @@ export async function acceptPlan(
  *  `hook` is set, this user message is an injected self-correction hook prompt
  *  and should render as the short hook notice, not the raw prompt body. */
 export interface HistoryEntry {
+  ask?: AnsweredQuestion;
   role: "user" | "assistant";
   text: string;
   /** Epoch ms the message was recorded, when known. */
@@ -1487,6 +1549,7 @@ export type AuthMethod = "oauth" | "apikey";
  * endpoints/credentials (currently only Xiaomi: Token Plan vs. API Credits).
  */
 export interface ApiKeyVariant {
+  connected?: boolean;
   /** Storage key in auth.json (distinct from the provider `value`). */
   key: string;
   /** Display label, e.g. "Token Plan" or "API Credits". */
@@ -1577,10 +1640,17 @@ export async function authStatus(): Promise<AuthProvider[]> {
   return (await readAuthStatus()).providers ?? [];
 }
 
-/** True when the agent has something to run on: a connected provider or a local endpoint. */
-export async function hasModelSource(): Promise<boolean> {
+export async function modelSources(): Promise<{ providers: AuthProvider[]; local: boolean }> {
   const status = await readAuthStatus();
-  return status.localConnected === true || (status.providers ?? []).some((p) => p.connected);
+  return {
+    providers: (status.providers ?? []).filter((p) => p.connected),
+    local: status.localConnected === true,
+  };
+}
+
+export async function hasModelSource(): Promise<boolean> {
+  const sources = await modelSources();
+  return sources.local || sources.providers.length > 0;
 }
 
 /**
@@ -1751,15 +1821,7 @@ export async function setRadioVolume(volume: number): Promise<number> {
   return Number.isFinite(res.volume) ? res.volume : volume;
 }
 
-/** One user message waiting to be injected into the running turn. */
-export interface QueuedMessage {
-  id: string;
-  text: string;
-  /** Already handed to the agent, which reads it at its next turn: no longer cancellable. */
-  delivering?: boolean;
-  /** Held for the next turn instead of steering the running one. */
-  next?: boolean;
-}
+export type { QueuedMessage, StoppedDraft };
 
 /** Switch a queued message between steering this turn and waiting for the next. */
 export async function setQueuedMode(id: string, mode: "steer" | "next"): Promise<boolean> {
@@ -1874,7 +1936,18 @@ export async function setThinkingLevel(level: string | null): Promise<ThinkingSt
 /** The Git panel's issues, pull requests and changed files for this project. */
 export async function getGitOverview(): Promise<GitOverview> {
   await waitForReady();
-  return invoke<GitOverview>("agent_git_overview");
+  const overview = await invoke<unknown>("agent_git_overview");
+  if (isGitOverview(overview)) return overview;
+  await logError("agent_git_overview returned an invalid overview");
+  throw new Error("Unreadable git overview");
+}
+
+export async function getGitHubPage(kind: GitHubListKind, after: string): Promise<GitHubPage> {
+  await waitForReady();
+  const page = await invoke<unknown>("agent_git_github_page", { kind, after });
+  if (isGitHubPage(page)) return page;
+  await logError("agent_git_github_page returned an invalid page");
+  throw new Error("Unreadable GitHub page");
 }
 
 /** What the Git panel's ship button would do now, and why it can't when it can't. */
@@ -2147,11 +2220,24 @@ export async function getPermissionsStatus(): Promise<PermissionsStatus> {
 
 /** Open the OS's permission-grant screen (macOS: System Settings → Privacy &
  *  Security → Full Disk Access). No-op on platforms where it's not applicable. */
-export async function openPermissionsSettings(): Promise<void> {
+export async function openPermissionsSettings(
+  pane: "fullDiskAccess" | "screenRecording" | "accessibility" | "automation" = "fullDiskAccess",
+): Promise<boolean> {
   try {
-    await invoke("open_permissions_settings");
+    await invoke("open_permissions_settings", { pane });
+    return true;
   } catch (e) {
     await logError(`open_permissions_settings failed: ${String(e)}`);
+    return false;
+  }
+}
+
+// Expanding the window is best-effort; Home also works at setup size.
+export async function finishOnboarding(reducedMotion: boolean): Promise<void> {
+  try {
+    await invoke("finish_onboarding", { reducedMotion });
+  } catch (e) {
+    await logError(`finish_onboarding failed: ${String(e)}`);
   }
 }
 
@@ -2613,7 +2699,8 @@ export async function runningAgentCount(): Promise<number> {
 // ── macOS menu-bar tray ────────────────────────────────────────────────────
 
 /** An action picked from the macOS menu-bar menu. */
-export type TrayIntent = "update" | "new-chat" | "new-code" | "remote" | "settings";
+export type TrayIntent =
+  "update" | "settings" | "play" | "new-code" | "new-chat" | "new-goal" | "new-motion";
 
 /**
  * Subscribe THIS window to tray actions routed to it. Returns an unlisten fn.
@@ -2655,18 +2742,6 @@ export async function setTrayBackground(sessions: readonly BackgroundSession[]):
     await invoke("set_tray_background", { sessions });
   } catch (e) {
     await logError(`set_tray_background failed: ${String(e)}`);
-  }
-}
-
-/**
- * Tell the tray whether Remote (the Telegram serve loop) is running, so its menu
- * item reads "Remote" or "Remote · Turn off".
- */
-export async function setRemoteActive(active: boolean): Promise<void> {
-  try {
-    await invoke("set_remote_active", { active });
-  } catch (e) {
-    await logError(`set_remote_active failed: ${String(e)}`);
   }
 }
 
@@ -3129,45 +3204,6 @@ export async function getLivePreviewPages(): Promise<LivePreviewPages> {
   return invoke<LivePreviewPages>("live_preview_pages");
 }
 
-// ── Agent Steroids (local code corpus) ────────────────────────
-
-export interface SteroidsStatus {
-  installed: boolean;
-  /** Installed, runs, and the corpus holds at least one repo. */
-  connected: boolean;
-  version?: string;
-  repos?: number;
-  documents?: number;
-  /** Corpus size on disk as the CLI prints it, e.g. "2.0GB". */
-  diskSize?: string;
-  path?: string;
-  error?: string;
-}
-
-/** Probe the `steroids` CLI. Never throws — an unreachable sidecar reads as "not installed". */
-export async function getSteroidsStatus(): Promise<SteroidsStatus> {
-  try {
-    await waitForReady();
-    return await invoke<SteroidsStatus>("agent_steroids_status");
-  } catch (e) {
-    await logError(`agent_steroids_status failed: ${String(e)}`);
-    return { installed: false, connected: false };
-  }
-}
-
-/** Download + verify + install the `steroids` binary. Throws with a user-facing message. */
-export async function installSteroids(): Promise<SteroidsStatus> {
-  await waitForReady();
-  return await invoke<SteroidsStatus>("agent_steroids_install");
-}
-
-/** Fires after an install completes in ANY window. */
-export function onSteroidsChange(cb: (status: SteroidsStatus) => void): () => void {
-  return subscribe((e) => {
-    if (e.type === "steroids_change") cb(e.data as SteroidsStatus);
-  });
-}
-
 // ── MCP server management (mirrors `ggcoder mcp`) ────────────
 
 /** Outcome of adding an MCP server from a pasted command line. */
@@ -3388,31 +3424,25 @@ export async function getProof(id: string): Promise<Proof> {
   return r.proof;
 }
 
-// Blob URLs by file path, so a re-render doesn't fetch a video twice; the oldest are freed.
-const mediaUrls = new Map<string, Promise<string>>();
-const MAX_MEDIA_URLS = 40;
+// Only the bytes are shared. A mounted card may still need its URL after eviction.
+const mediaBlobs = new Map<string, Promise<Blob>>();
+const MAX_MEDIA_BLOBS = 40;
 
-/**
- * A screenshot, recording or poster under the project's `.gg/proof`,
- * `.gg/browser` or `.gg/device`, as a blob URL the webview can show
- * (it can't load the sidecar's files directly).
- */
-export function proofMediaUrl(path: string, mediaType: string): Promise<string> {
-  const cached = mediaUrls.get(path);
-  if (cached) return cached;
-  const pending = (async () => {
-    await waitForReady();
-    const bytes = await invoke<ArrayBuffer>("agent_proof_media", { path });
-    return URL.createObjectURL(new Blob([bytes], { type: mediaType }));
-  })();
-  mediaUrls.set(path, pending);
-  pending.catch(() => mediaUrls.delete(path));
-  if (mediaUrls.size > MAX_MEDIA_URLS) {
-    const [oldest, url] = mediaUrls.entries().next().value as [string, Promise<string>];
-    mediaUrls.delete(oldest);
-    void url.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+export async function proofMediaUrl(path: string, mediaType: string): Promise<string> {
+  let pending = mediaBlobs.get(path);
+  if (!pending) {
+    pending = (async () => {
+      await waitForReady();
+      const bytes = await invoke<ArrayBuffer>("agent_proof_media", { path });
+      return new Blob([bytes], { type: mediaType });
+    })();
+    mediaBlobs.set(path, pending);
+    pending.catch(() => {
+      if (mediaBlobs.get(path) === pending) mediaBlobs.delete(path);
+    });
+    if (mediaBlobs.size > MAX_MEDIA_BLOBS) mediaBlobs.delete(mediaBlobs.keys().next().value!);
   }
-  return pending;
+  return URL.createObjectURL(await pending);
 }
 
 export interface AgentStreamStatus {

@@ -1,11 +1,17 @@
 import { useEffect, useRef } from "react";
 import { render, Text } from "ink";
 import { describe, expect, it, vi } from "vitest";
+import {
+  clearRuntimeModels,
+  DEFAULT_LOCAL_ENDPOINTS,
+  registerRuntimeModels,
+  toModelInfo,
+} from "@abukhaled/gg-core";
 import type { Message } from "@abukhaled/gg-ai";
 import type * as GgAgentModule from "@abukhaled/gg-agent";
 import type { ClaudeCodeLoopOptions } from "@abukhaled/gg-engine/internal/core/claude-code/loop.js";
 import { ScreenRecorder, makeRecordingStdout } from "../testing/screen-recorder.js";
-import { useAgentLoop, type UseAgentLoopReturn } from "./useAgentLoop.js";
+import { useAgentLoop, type AgentLoopOptions, type UseAgentLoopReturn } from "./useAgentLoop.js";
 
 const agentLoopMock = vi.hoisted(() => vi.fn());
 const claudeCodeLoopMock = vi.hoisted(() => vi.fn());
@@ -23,22 +29,26 @@ const process = { executable: "/fake/claude", cwd: "/tmp/project", env: {} };
 
 function Harness({
   onReady,
-  transformContext,
+  options,
 }: {
   onReady: (loop: UseAgentLoopReturn) => void;
-  transformContext?: (messages: Message[]) => Promise<Message[]>;
+  options?: AgentLoopOptions;
 }) {
   const messages = useRef<Message[]>([{ role: "system", content: "sys" }]);
-  const loop = useAgentLoop(messages, {
-    provider: "anthropic",
-    model: "claude-sonnet-5",
-    tools: [],
-    maxTokens: 1000,
-    resolveCredentials: () => Promise.reject(new Error("no token on this route")),
-    resolveClaudeCode: async () => process,
-    ...(transformContext ? { transformContext } : {}),
+  const loop = useAgentLoop(
+    messages,
+    options ?? {
+      provider: "anthropic",
+      model: "claude-sonnet-5",
+      tools: [],
+      maxTokens: 1000,
+      resolveCredentials: () => Promise.reject(new Error("no token on this route")),
+      resolveClaudeCode: async () => process,
+    },
+  );
+  useEffect(() => {
+    onReady(loop);
   });
-  useEffect(() => onReady(loop));
   return <Text>harness</Text>;
 }
 
@@ -95,10 +105,19 @@ describe("useAgentLoop on a Claude subscription", () => {
 
     let loop: UseAgentLoopReturn | undefined;
     const recorder = new ScreenRecorder({ columns: 80, rows: 24 });
-    const app = render(
-      <Harness onReady={(l) => (loop = l)} transformContext={transformContext} />,
-      { stdout: makeRecordingStdout(recorder), patchConsole: false },
-    );
+    const options: AgentLoopOptions = {
+      provider: "anthropic",
+      model: "claude-sonnet-5",
+      tools: [],
+      maxTokens: 1000,
+      resolveCredentials: () => Promise.reject(new Error("no token on this route")),
+      resolveClaudeCode: async () => process,
+      transformContext,
+    };
+    const app = render(<Harness onReady={(l) => (loop = l)} options={options} />, {
+      stdout: makeRecordingStdout(recorder),
+      patchConsole: false,
+    });
     try {
       await vi.waitFor(() => expect(loop).toBeDefined());
       await loop!.run("go");
@@ -112,4 +131,48 @@ describe("useAgentLoop on a Claude subscription", () => {
     expect(calls[0][0]).toBe(compacted);
     expect(calls[0][1].transformContext).toBeUndefined();
   });
+});
+
+it("limits the CLI's 16K request using a local window and live threshold", async () => {
+  const endpoint = DEFAULT_LOCAL_ENDPOINTS[0]!;
+  const model = toModelInfo(
+    {
+      endpointId: endpoint.id,
+      rawId: "cli-budget",
+      contextWindow: 4096,
+      contextWindowKnown: true,
+      supportsTools: true,
+      supportsImages: false,
+      supportsThinking: false,
+    },
+    endpoint,
+  );
+  registerRuntimeModels([model]);
+  let threshold = 0.85;
+  const options: AgentLoopOptions = {
+    provider: "local",
+    model: model.id,
+    tools: [],
+    maxTokens: 16_384,
+    getCompactionSettings: () => ({ threshold }),
+  };
+  agentLoopMock.mockImplementation(async function* () {
+    yield { type: "agent_done", totalTurns: 1, totalUsage: usage };
+  });
+  let loop: UseAgentLoopReturn | undefined;
+  const app = render(<Harness options={options} onReady={(value) => (loop = value)} />, {
+    stdout: makeRecordingStdout(new ScreenRecorder({ columns: 80, rows: 24 })),
+    patchConsole: false,
+  });
+  try {
+    await vi.waitFor(() => expect(loop).toBeDefined());
+    await loop!.run("first");
+    expect(agentLoopMock.mock.lastCall![1].maxTokens).toBe(614);
+    threshold = 0.75;
+    await loop!.run("second");
+    expect(agentLoopMock.mock.lastCall![1].maxTokens).toBe(1024);
+  } finally {
+    app.unmount();
+    clearRuntimeModels((m) => m.id === model.id);
+  }
 });

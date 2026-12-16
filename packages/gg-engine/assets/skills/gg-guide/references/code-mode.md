@@ -58,19 +58,20 @@ A Code-mode window is one session on one project folder. You type in the compose
 - Attachments show above the input: images as square previews, other files as a named pill. Each has an x in its corner to remove it. Click an image to see it full size inside the app.
 - Images and videos are recognised by type. Anything else, such as a PDF or a text file, is sent as a file.
 - All attachments in one message can add up to 100 MB. Above that you get "Attachments are too big to send" and nothing is sent.
+- GPT-6.3 Astra and Astra Fast can listen to WAV, MP3, M4A, OGG and WEBA recordings and inspect video when using an OpenAI API key. Attach the file and ask about it. Keep audio clips under 36 MB and 20 minutes. GG sends audio inline and uploads video to OpenAI with a one-hour expiry. **Continue with ChatGPT** does not support these inputs, even on Astra. Attaching media does not switch billing to an API key.
 - If the current model can't watch video, the transcript notes that GG can still pull frames or audio out of it, and suggests switching to a video-capable model.
 - Send stays disabled while attachments are loading. Its tooltip reads **Loading attachments…**.
 
 ## Sending while GG is busy
 
 - You can keep typing during a run. Enter queues the message instead of interrupting.
-- A queued message goes to GG at the next turn boundary, not after the whole run ends. It shows in the chat dimmed, with a **queued** label above it.
+- A queued message goes to GG at the next turn boundary, not after the whole run ends. It shows in the chat dimmed, with a **queued** label above it. For images, the label and controls sit above the previews, even without a caption.
 - To cancel a queued message, click the x next to its label (**Cancel this queued message**). Each queued message has its own x. A message that is already being delivered can't be cancelled.
 - Point at a queued message to see its buttons (on a touch screen they always show):
   - **Send now** stops the run and sends this message straight away as a new turn. The chat notes that you stopped the run to send it.
   - **Send next** holds it until GG finishes, then sends it as its own turn instead of steering the current one. Its label changes to **next turn**. **Steer** switches it back.
   - **Edit** takes it off the queue and puts its text back in the message box. It isn't offered for a message with attachments.
-- If you press Stop, every queued message, including held ones, goes back into the message box.
+- If you press Stop, queued messages and their attachments, including held ones, go back into the message box alongside your draft. Messages already being delivered stay in the chat.
 
 ## Quoting or attaching text from the chat
 
@@ -157,13 +158,16 @@ A Code-mode window is one session on one project folder. You type in the compose
 - Ask GG to test your web app in the browser (for example "check the signup flow works"). It opens pages in its own browser, clicks, fills in forms and takes screenshots, and reports console errors and failed or slow requests.
 - It runs on this computer, so it can only reach pages this computer can reach, such as your local dev server.
 - GG can also drive a phone app on a booted iOS Simulator or Android emulator, or a desktop app's window. Taps on the iOS Simulator need idb (`pip install fb-idb`). On macOS, desktop windows need GG Coder allowed under System Settings → Privacy & Security → Screen Recording and Accessibility.
-- After a change you can see, GG takes a screenshot before saying it's done. For layout or theme changes it can show every width and light/dark in one grid, and for a visual fix a before/after side by side.
+- GG checks visible changes and can use screenshots as needed. For layout or theme changes it can show every width and light/dark in one grid, and for a visual fix a before/after side by side.
 
 ## Recordings and Proofs
 
-- For a flow or an animation, GG records a short video: a cursor, a ripple where it clicks, zoom toward the action, captions for each step, and a title and end slide. Idle moments are cut short. The video shows in the chat with its poster and length; click it to play.
+- Click a screenshot or a linked picture to open it in chat. Other local file links open in your default app. If the file can't be found, the app tells you.
+- On macOS 15 or newer, native window recordings include the selected app's sound, not the microphone. Screenshot-based recordings have no audio. Older silent recordings stay silent.
+
+- GG can record a flow or animation as a short video: a cursor, a ripple where it clicks, zoom toward the action, captions for each step, and a title and end slide. Idle moments are cut short. The video shows in the chat with its poster and length; click it to play.
 - A **Proof** is GG's verdict on a change you can see: the checks it planned, each step's result, and the screenshots and recordings that show it. It shows as one card in the chat that moves from **Planned** to **Passed**, **Failed** or **Partly passed**. **Open report** opens a single HTML page with everything in it, saved in the project's `.gg/proof` folder.
-- GG makes a Proof when you're away (a scheduled run, Telegram, your phone, Play, a Goal or Fix all), before opening a pull request, or when you ask. While you're watching it just shows screenshots. With Telegram serving, a Proof arrives there when the run ends: the verdict, a few screenshots and the clip.
+- GG automatically makes a Proof for visible changes only when you message from your paired phone. It uses screenshots unless the behaviour needs video. Otherwise, including scheduled runs and pull requests, GG makes a Proof or records video only when you ask for it.
 - A Proof only passes when every step passed and it has evidence; otherwise it says what failed.
 - After the first passing Proof in a project, GG may ask to save how it started and tested the app as a `test-this-app` skill, so the next run starts faster. It never writes passwords or keys into it.
 
@@ -182,7 +186,6 @@ Type `/` to open the menu. You only see commands in a Code-mode window.
 - `/commit`: runs the project's checks and tests and fixes failures, has a helper review the diff, stages the changed files, commits with a one-line message and pushes if the branch has an upstream. If the review finds real issues, GG asks whether to fix them first or commit anyway. A project's own `.gg/commands/commit.md` takes precedence.
 - `/setup-commit`: writes a project-specific `.gg/commands/commit.md` with that project's checks.
 - `/expand`: researches similar products and reports a ranked table of user-facing features to add. Nothing is changed until you pick an option. Text after the command sets a focus.
-- `/steroids`: finds well-maintained repos like this project, shows them in a table, asks how many to index, then adds them to the Steroids index. It needs Agent Steroids installed.
 
 Custom commands: each Markdown file in the project's `.gg/commands/` folder becomes a `/<name>` command with its own description. Folders added with **Add folder** bring their `.gg/commands` too. A custom command can't take over a built-in name.
 
@@ -210,7 +213,7 @@ Custom commands: each Markdown file in the project's `.gg/commands/` folder beco
 - In plan mode GG reads and plans but edits nothing. A **Plan mode** line appears in the chat with GG's reason for planning under it. Once you decide, the line reads APPROVED, REVISED or SHELVED.
 - There is no plan-mode switch for the user. GG enters plan mode itself for larger or riskier changes, and you can ask it to plan first.
 - When GG finishes a plan, the **Plan review** screen opens with the plan and the status **Your call on the plan**.
-  - **Accept plan**: GG leaves plan mode and carries the plan out.
+  - **Accept plan**: GG leaves plan mode and carries the plan out. Whether you or Autopilot approve it, the planning messages stay in the same conversation, including when you reopen it. GG starts the work with the approved plan in a fresh context.
   - **Reject**: turns the plan down. GG doesn't start the work.
   - Type in the **Tell GG what to change in the plan…** box and press Enter (or click send) to ask for a revision. GG revises and shows the plan again.
   - A few critters walk a floor marked with one numbered stake per step. One keeps pace as you scroll, they react when you point at Accept or Reject, and they play out your decision before the screen closes. They're decoration.
@@ -240,7 +243,7 @@ Custom commands: each Markdown file in the project's `.gg/commands/` folder beco
 ## Double-check
 
 - Turn **Double-check** on or off in the **Tools** popover (the **Tools** key on the bottom bar, beside ⋯), right after **TLDR**. Its tooltip says: **Double-check: press Enter in an empty message box to ask GG if everything is clear and done, in every Code session**.
-- With it on, the empty composer's placeholder reads **Is everything clear? Have you done everything I've asked for in this conversation?** Press Enter or click send without typing anything, and that question goes to GG as a normal message.
+- With it on, once the session has loaded and is idle, the empty composer's placeholder reads **Is everything clear? Have you done everything I've asked for in this conversation?** Press Enter or click send without typing anything, and that question goes to GG as a normal message.
 - Type something, or attach, mention or pick something, and the composer works as usual: only what you wrote is sent.
 - It waits while GG, Ken or an Autopilot review is working, or while a question is open: the placeholder goes back to normal and Enter in an empty composer does nothing. During a run the send button is Stop.
 - It's one setting for the whole app: turning it on in one window turns it on in every Code window, and it's remembered after a restart. It's off until you turn it on.
@@ -271,7 +274,7 @@ Custom commands: each Markdown file in the project's `.gg/commands/` folder beco
 - In a repository with uncommitted changes, the title row shows **Commit** with the number of changed files. Clicking it opens the side panel's **Git** tab, and so does the branch key under the message box; click either again to close it.
 - When there is nothing to commit it shows **Clean** (tooltip **Nothing to commit**).
 - **Initialize Git** is disabled while GG is running.
-- The **Git** tab shows the branch and how many files are uncommitted, CI progress while it runs, and a globe key to **Open on GitHub**. Under that is the ship key, full width, then folding sections: **Changes** (each changed file with its folder, the lines added and removed, and its status letter), **Branches**, and for GitHub projects **Pull requests** and **Issues** (click one to open it on GitHub). Each section remembers whether you folded it.
+- The **Git** tab shows the branch and how many files are uncommitted, CI progress while it runs, and a globe key to **Open on GitHub**. Under that is the ship key, full width, then tabs for **Changes** (each changed file with its folder, the lines added and removed, and its status letter), **Branches**, and for GitHub projects **Pull requests** and **Issues**. The last two show the full open counts and list 50 at a time, newest first. Use **Previous page** and **Next page** at the bottom to browse, or click an item to open it on GitHub.
 - The Git tab's ship key offers the next step for the repo, with the changed-file count inside it, or **Clean** when there's nothing to do: the confirm's title names the branch: "Commit & push to main" on the default branch, "Commit & push to feat/x, open PR" on another branch (without the PR part when one is already open, or `gh` isn't signed in), "Push to …" (optionally with "open PR") for unpushed commits, "Pull from …" when only the remote moved (runs at once, fast-forward only), or "Commit to …" without a remote. It confirms first with the target, the changed-file count and an AI-written commit message you can edit (the first line becomes the PR title). On the default branch, **Open a PR instead** commits on a new `gg/…` branch and opens a PR (needs `gh` signed in, and no other window on the folder). When the project has a recent Proof, **Add the Proof to the pull request** (off by default, remembered per project) puts its verdict, steps and screenshots in the PR description; the screenshots and clip go to a `gg-proof` branch on GitHub (up to about 10 MB per PR), never into your branch. It waits while the agent works, runs the repo's hooks, and never force-pushes. When it can't go through (diverged branch, detached HEAD) or git fails, it shows why with **Ask GG to fix**.
 - A GitHub pull request gets a card after the reply of the run that opened it, with the PR's title, `owner/repo#N` and **Open on GitHub**. Cards come for PRs opened by the agent (`gh pr create`, including one that says the PR already exists, `gh api` to `/pulls`, or a GitHub MCP tool), by its sub-agents and background workers, and by the ship key's "open PR". A worker that finishes after its run adds its card at once. PRs opened with `gh pr create --web` or on GitLab and other hosts get no card. **Ship it** tells the agent to merge it; **Request changes** puts "Changes for owner/repo#N: " in the message box for you to finish (you can rewrite those words; the reply still counts). Once answered, merged (**Shipped**) or closed, the card folds to one line. An answered card moves below the reply of the run your answer started; if the merge didn't happen, it says **Not merged yet** and keeps its buttons. The card re-checks GitHub when you come back to the window and every couple of minutes while GG is idle. Reopened sessions show each card where it was.
 - Each window can be on its own branch. The Git tab's **Branches** section filters, creates and picks branches. If no other window uses the folder, picking a branch switches it there. If other windows share the folder, this window moves to its own git worktree for that branch (under `~/.gg/worktrees`, with ignored `.env` files copied over) and keeps its conversation; the project's setup (for example its install) runs there once as a background task.
@@ -297,9 +300,9 @@ Custom commands: each Markdown file in the project's `.gg/commands/` folder beco
 ## Notices in the transcript
 
 - Tool calls in a reply are grouped in a block with a one-line summary. Each row opens to the call and its output (long output shows its first lines, then "Show all N lines"). The block stays open while the run is live and folds when it ends, unless you opened or folded it yourself.
-- A `mermaid` diagram in a reply is drawn as box art, with its source and a copy key underneath. Kinds it can't draw stay as code.
+- A `mermaid` diagram in a reply is drawn as box art. Below it, switch between **Diagram** and **Source** or copy the source. Unsupported kinds stay as code.
 
-- Compaction: when the context is compacted, a line led by a critter silhouette shows it working and then done.
+- Compaction: when the context is compacted, a line led by a critter silhouette shows it working and then done. If you switch away and back while GG is working, the chat still shows queued images, answered questions and messages you sent after compaction.
 - Hooks: when a project hook steps in, a shimmering line led by a critter says what it's doing, for example "A critter is running the project's checks…". Others cover reviewing the work, re-checking new edits, checking that tests weren't weakened, breaking out of a loop, or re-reading the request after compaction. They are informational; no action is needed.
 
 ## Model switches in the chat

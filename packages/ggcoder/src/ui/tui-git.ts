@@ -1,11 +1,6 @@
 import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
 import { getGitHubRepoSlug } from "@abukhaled/gg-engine/internal/utils/github.js";
-import {
-  GITHUB_ITEM_LIMIT,
-  getGitOverview,
-  type GitHubItem,
-  type GitOverview,
-} from "../utils/git-overview.js";
+import { getGitOverview, type GitHubItem, type GitOverview } from "../utils/git-overview.js";
 
 /** Rows of each GitHub list shown; the desktop panel shows the newest too. */
 const ITEMS_SHOWN = 10;
@@ -17,15 +12,16 @@ function lineCounts(added: number | null, removed: number | null): string {
   return `  +${added} -${removed}`;
 }
 
-function githubSection(title: string, items: GitHubItem[] | null): string[] {
+function githubSection(title: string, items: GitHubItem[] | null, total?: number): string[] {
   if (items === null) return [`${title}: unavailable (needs gh signed in and a GitHub origin)`];
   if (items.length === 0) return [`${title}: none open`];
-  const lines = [`${title} (${items.length}${items.length >= GITHUB_ITEM_LIMIT ? "+" : ""} open)`];
+  const lines = [`${title} (${Math.max(total ?? 0, items.length)} open)`];
   for (const item of items.slice(0, ITEMS_SHOWN)) {
     const draft = item.draft ? " [draft]" : "";
     lines.push(`  #${item.number} ${item.title}${draft} — @${item.author}`);
   }
-  if (items.length > ITEMS_SHOWN) lines.push(`  … ${items.length - ITEMS_SHOWN} more`);
+  const open = Math.max(total ?? 0, items.length);
+  if (open > ITEMS_SHOWN) lines.push(`  … ${open - ITEMS_SHOWN} more`);
   return lines;
 }
 
@@ -43,8 +39,14 @@ export function formatGitOverview(overview: GitOverview): string {
       lines.push(`  … ${overview.changes.length - CHANGES_SHOWN} more`);
     }
   }
-  lines.push("", ...githubSection("Pull requests", overview.pulls));
-  lines.push("", ...githubSection("Issues", overview.issues));
+  lines.push(
+    "",
+    ...githubSection("Pull requests", overview.pulls, overview.pagination?.pulls?.totalCount),
+  );
+  lines.push(
+    "",
+    ...githubSection("Issues", overview.issues, overview.pagination?.issues?.totalCount),
+  );
   return lines.join("\n");
 }
 

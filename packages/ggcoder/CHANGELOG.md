@@ -1,5 +1,160 @@
 # @kenkaiiii/ggcoder
 
+## 8.3.2
+
+### Patch Changes
+
+- Fix resuming the same Chat conversation after an agent handoff or compaction, including when switching between desktop and phone.
+  - @kenkaiiii/gg-ai@8.3.2
+  - @kenkaiiii/gg-agent@8.3.2
+  - @kenkaiiii/gg-core@8.3.2
+  - @kenkaiiii/gg-engine@8.3.2
+  - @kenkaiiii/gg-protocol@8.3.2
+
+## 8.3.1
+
+### Patch Changes
+
+- Prevent duplicate imports by showing only saved GG Coder conversations in project history, search and resume suggestions. Previously imported Claude Code and Codex conversations remain available.
+  - @kenkaiiii/gg-ai@8.3.1
+  - @kenkaiiii/gg-agent@8.3.1
+  - @kenkaiiii/gg-core@8.3.1
+  - @kenkaiiii/gg-engine@8.3.1
+  - @kenkaiiii/gg-protocol@8.3.1
+
+## 8.3.0
+
+### Minor Changes
+
+- Add audio and video analysis for GPT-6.3 Astra and Astra Fast with an OpenAI API key, restore original queued attachments on Stop, and preserve conversation history across reconnects and compaction.
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.3.0
+- @kenkaiiii/gg-agent@8.3.0
+- @kenkaiiii/gg-core@8.3.0
+- @kenkaiiii/gg-engine@8.3.0
+- @kenkaiiii/gg-protocol@8.3.0
+
+## 8.2.0
+
+### Minor Changes
+
+- Keep OpenAI GPT chats in the prompt cache for their whole length, so long sessions cost less and reply faster; show a warning in the chat when a provider's prompt cache keeps missing; add provider cache contracts and `pnpm cache:check`, a live prompt-cache check per signed-in provider
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.2.0
+- @kenkaiiii/gg-agent@8.2.0
+- @kenkaiiii/gg-core@8.2.0
+- @kenkaiiii/gg-engine@8.2.0
+- @kenkaiiii/gg-protocol@8.2.0
+
+## 8.1.7
+
+### Patch Changes
+
+- Fix long sessions' `/history` reply being cut into `[TRUNCATED]` rows, which crashed the desktop app's tool blocks; update the gg-guide for the tray's new mode items and the removed Remote toggle
+  - @kenkaiiii/gg-ai@8.1.7
+  - @kenkaiiii/gg-agent@8.1.7
+  - @kenkaiiii/gg-core@8.1.7
+  - @kenkaiiii/gg-engine@8.1.7
+  - @kenkaiiii/gg-protocol@8.1.7
+
+## 8.1.6
+
+### Patch Changes
+
+- Update the gg-guide skill's Sound setting for the new drag-to-reorder sounds.
+  - @kenkaiiii/gg-ai@8.1.6
+  - @kenkaiiii/gg-agent@8.1.6
+  - @kenkaiiii/gg-core@8.1.6
+  - @kenkaiiii/gg-engine@8.1.6
+  - @kenkaiiii/gg-protocol@8.1.6
+
+## 8.1.5
+
+### Patch Changes
+
+- Update the gg-guide skill for the rail's What's new key, drag-to-reorder sidebar sections and projects, Home's list staying beside opened sessions, and the tray's Quit GG Coder item.
+  - @kenkaiiii/gg-ai@8.1.5
+  - @kenkaiiii/gg-agent@8.1.5
+  - @kenkaiiii/gg-core@8.1.5
+  - @kenkaiiii/gg-engine@8.1.5
+  - @kenkaiiii/gg-protocol@8.1.5
+
+## 8.1.4
+
+### Patch Changes
+
+- Update the gg-guide skill for GG Home's per-mode sidebar and instant session deletes
+  - @kenkaiiii/gg-ai@8.1.4
+  - @kenkaiiii/gg-agent@8.1.4
+  - @kenkaiiii/gg-core@8.1.4
+  - @kenkaiiii/gg-engine@8.1.4
+  - @kenkaiiii/gg-protocol@8.1.4
+
+## 8.1.3
+
+### Patch Changes
+
+- Fix OpenAI cache reporting and custom-endpoint cache health, make background task alerts reliable after exits and stops, and trim system and tool prompts.
+  - @kenkaiiii/gg-ai@8.1.3
+  - @kenkaiiii/gg-agent@8.1.3
+  - @kenkaiiii/gg-core@8.1.3
+  - @kenkaiiii/gg-engine@8.1.3
+  - @kenkaiiii/gg-protocol@8.1.3
+
+## 8.1.2
+
+### Patch Changes
+
+- Updated dependencies
+  - @kenkaiiii/gg-engine@8.1.2
+  - @kenkaiiii/gg-ai@8.1.2
+  - @kenkaiiii/gg-agent@8.1.2
+  - @kenkaiiii/gg-core@8.1.2
+  - @kenkaiiii/gg-protocol@8.1.2
+
+## 8.1.1
+
+### Patch Changes
+
+- Limit automatic Proof reports for visible changes to requests from paired phones. Other sessions can still request a Proof explicitly.
+  - @kenkaiiii/gg-ai@8.1.1
+  - @kenkaiiii/gg-agent@8.1.1
+  - @kenkaiiii/gg-core@8.1.1
+  - @kenkaiiii/gg-engine@8.1.1
+  - @kenkaiiii/gg-protocol@8.1.1
+
+## 8.1.0
+
+### Minor Changes
+
+- Keep conversation history across compaction and resume, let the Play captain stop individual jobs without dropping queued messages, and add native macOS window recording.
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.1.0
+- @kenkaiiii/gg-agent@8.1.0
+- @kenkaiiii/gg-core@8.1.0
+- @kenkaiiii/gg-engine@8.1.0
+- @kenkaiiii/gg-protocol@8.1.0
+
+## 8.0.0
+
+### Major Changes
+
+- Remove the `/steroids` command and `steroids` tool, and retire XP, Scorecard and trophies. Drop references to the progress and trophy types in `@kenkaiiii/gg-protocol` and the `progressFile`, `progressBackupFile` and `trophiesFile` fields returned by `getAppPaths()`. Session listings now include an optional `createdMs` for sorting by start time.
+
+### Patch Changes
+
+- @kenkaiiii/gg-ai@8.0.0
+- @kenkaiiii/gg-agent@8.0.0
+- @kenkaiiii/gg-core@8.0.0
+- @kenkaiiii/gg-engine@8.0.0
+- @kenkaiiii/gg-protocol@8.0.0
+
 ## 7.16.1
 
 ### Patch Changes

@@ -13,6 +13,7 @@ import {
 import { type ClaudeCodeProcess } from "@abukhaled/gg-engine/internal/core/claude-code/complete.js";
 
 const compactMock = vi.hoisted(() => vi.fn());
+const persistCheckpoint = vi.fn(async (_checkpoint: unknown) => {});
 
 vi.mock("@abukhaled/gg-engine/internal/core/compaction/compactor.js", async () => {
   const actual = await vi.importActual<typeof CompactorModule>(
@@ -21,7 +22,7 @@ vi.mock("@abukhaled/gg-engine/internal/core/compaction/compactor.js", async () =
   return { ...actual, compact: compactMock };
 });
 
-const usage: Usage = {
+const defaultUsage: Usage = {
   inputTokens: 145_000,
   cacheRead: 2_000,
   cacheWrite: 1_000,
@@ -40,11 +41,21 @@ const pendingMessage: Message = {
 
 function Harness({
   provider,
+  accountId,
+  model,
+  subscription,
+  compactAtTokens,
+  usage = defaultUsage,
   reuseRecordedUsage = false,
   claudeCode,
   onTransformed,
 }: {
   provider: Provider;
+  accountId?: string;
+  model?: string;
+  subscription?: boolean;
+  compactAtTokens?: number;
+  usage?: Usage;
   reuseRecordedUsage?: boolean;
   claudeCode?: ClaudeCodeProcess;
   onTransformed: (messages: Message[]) => void;
@@ -61,7 +72,8 @@ function Harness({
   const settingsRef = useRef({
     get(key: string) {
       if (key === "autoCompact") return true;
-      if (key === "compactThreshold") return 0.8;
+      if (key === "compactAtTokens") return compactAtTokens;
+      if (key === "compactThreshold") return accountId ? 0.85 : 0.8;
       return undefined;
     },
   } as unknown as SettingsManager);
@@ -69,19 +81,17 @@ function Harness({
   const [, setLiveItems] = useState<CompletedItem[]>([]);
   const startedRef = useRef(false);
   const { transformContext, recordProviderUsage } = useContextCompaction({
-    currentModel: "test-model",
+    currentModel: model ?? (accountId ? "gpt-6.2-sol" : "test-model"),
     currentProvider: provider,
-    contextWindowOptions: { provider },
+    contextWindowOptions: { provider, accountId },
     activeApiKey: "test-key",
-    activeAccountId: undefined,
+    activeAccountId: accountId,
     activeBaseUrl: undefined,
     setLiveItems,
     getId: () => "compact-1",
     approvedPlanPathRef,
     settingsRef,
-    messagesRef,
-    persistCompactedSession: async () => {},
-    resolveClaudeCode: claudeCode ? async () => claudeCode : undefined,
+    persistCheckpoint,
   });
 
   useEffect(() => {
@@ -92,17 +102,35 @@ function Harness({
       void transformContext(messagesRef.current, { pendingMessages: [] }).then(onTransformed);
       return;
     }
-    void transformContext(messagesRef.current, {
-      usage,
-      pendingMessages: [pendingMessage],
-    }).then(onTransformed);
-  }, [onTransformed, recordProviderUsage, reuseRecordedUsage, transformContext]);
+    void transformContext(
+      messagesRef.current,
+      {
+        usage,
+        pendingMessages: [pendingMessage],
+      },
+      {
+        accountId,
+        claudeCode:
+          claudeCode ??
+          (subscription ? { executable: "/fake/claude", cwd: "/tmp/project", env: {} } : null),
+      },
+    ).then(onTransformed);
+  }, [
+    onTransformed,
+    recordProviderUsage,
+    reuseRecordedUsage,
+    transformContext,
+    usage,
+    accountId,
+    subscription,
+  ]);
 
   return null;
 }
 
 describe("useContextCompaction", () => {
   beforeEach(() => {
+    persistCheckpoint.mockClear();
     compactMock.mockReset();
     compactMock.mockResolvedValue({
       messages: [
@@ -112,6 +140,7 @@ describe("useContextCompaction", () => {
       result: {
         compacted: true,
         originalCount: 4,
+        retainedCount: 0,
         newCount: 2,
         tokensBeforeEstimate: 161_000,
         tokensAfterEstimate: 2_000,
@@ -132,12 +161,75 @@ describe("useContextCompaction", () => {
       mounted.unmount();
 
       expect(compactMock).toHaveBeenCalledTimes(1);
+      expect(persistCheckpoint).toHaveBeenCalledExactlyOnceWith({
+        kind: "compaction",
+        messages: transformed,
+        retainedCount: 0,
+      });
+      expect(compactMock.mock.calls[0]?.[1]).toMatchObject({ targetTokens: 160_000 });
       expect(transformed).toEqual([
         { role: "system", content: "sys" },
         { role: "user", content: "[compacted]" },
       ]);
     },
   );
+
+  it.each([
+    [false, 100_000, 80_000],
+    [true, 100_000, undefined],
+    [true, 300_000, 300_000],
+  ] as const)(
+    "uses the Haiku route and configured limit (subscription %s, input %i)",
+    async (subscription, inputTokens, expected) => {
+      const onTransformed = vi.fn();
+      const app = render(
+        <Harness
+          provider="anthropic"
+          model="claude-haiku-5-5"
+          subscription={subscription}
+          compactAtTokens={300_000}
+          usage={{ inputTokens, outputTokens: 0 }}
+          onTransformed={onTransformed}
+        />,
+        { patchConsole: false },
+      );
+      try {
+        await vi.waitFor(() => expect(onTransformed).toHaveBeenCalled());
+        if (!expected) expect(compactMock).not.toHaveBeenCalled();
+        else
+          expect(compactMock.mock.lastCall![1]).toMatchObject({
+            targetTokens: expected,
+            complete: subscription ? expect.any(Function) : undefined,
+          });
+      } finally {
+        app.unmount();
+      }
+    },
+  );
+
+  it.each([410_000, 450_000])("uses Sol's plan limit at %i tokens", async (inputTokens) => {
+    let transformed: Message[] | undefined;
+    const mounted = render(
+      <Harness
+        provider="openai"
+        accountId="acct"
+        usage={{ inputTokens, outputTokens: 0 }}
+        onTransformed={(messages) => (transformed = messages)}
+      />,
+      { patchConsole: false },
+    );
+    await vi.waitFor(() => expect(transformed).toBeDefined());
+    mounted.unmount();
+    if (inputTokens < 450_000) {
+      expect(compactMock).not.toHaveBeenCalled();
+    } else {
+      expect(compactMock.mock.calls[0]?.[1]).toMatchObject({
+        accountId: "acct",
+        contextWindow: 500_000,
+        targetTokens: 450_000,
+      });
+    }
+  });
 
   it("calibrates the token estimator from the anchored provider usage", async () => {
     // Model switch resets any calibration left over from previous tests.
@@ -197,8 +289,8 @@ describe("useContextCompaction", () => {
     mounted.unmount();
 
     expect(compactMock).toHaveBeenCalledTimes(1);
-    const options = compactMock.mock.calls[0]![1] as { apiKey: string; complete?: unknown };
-    expect(options.apiKey).toBe("");
+    const options = compactMock.mock.calls[0]![1] as { apiKey?: string; complete?: unknown };
+    expect(options.apiKey).toBeUndefined();
     expect(typeof options.complete).toBe("function");
   });
 

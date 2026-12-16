@@ -3,12 +3,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AgentState, HistoryEntry } from "./agent";
+import { digitalSand } from "./digital-sand";
+import { DOUBLE_CHECK_PROMPT, setDoubleCheck } from "./double-check";
 import { TAIL_FIRST_ROWS } from "./useTailFirst";
 
 mockWindows("main");
 mockIPC(() => new Promise(() => {}));
 const { default: App } = await import("./App");
 const agent = await import("./agent");
+const { clearPreviews, readyPreview } = await import("./session-preview");
 const scrollToDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
 
 beforeEach(() => {
@@ -19,6 +22,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   clearMocks();
   localStorage.clear();
+  clearPreviews();
   if (scrollToDescriptor)
     Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollToDescriptor);
   else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
@@ -44,7 +48,7 @@ const row = (text: string, role: "user" | "assistant" = "user"): HistoryEntry =>
 /** A window restoring into an open code session; `answer` overrides any IPC reply. */
 function openSession(answer: (command: string, args: unknown) => unknown = () => undefined): void {
   vi.spyOn(agent, "subscribe").mockImplementation(() => () => {});
-  vi.spyOn(agent, "hasModelSource").mockResolvedValue(true);
+  vi.spyOn(agent, "modelSources").mockResolvedValue({ providers: [], local: true });
   mockWindows("main");
   mockIPC((command, args) => {
     const own = answer(command, args);
@@ -92,6 +96,71 @@ function stubMotionQuery(): void {
 }
 
 describe("opening a session", () => {
+  it("changes the corner sand for a new session, not a new checkpoint", async () => {
+    openSession((command) =>
+      command === "agent_state"
+        ? { ...state, sessionPath: "/s/first.jsonl", conversationId: "first" }
+        : undefined,
+    );
+    const listeners = new Set<Parameters<typeof agent.subscribe>[0]>();
+    vi.mocked(agent.subscribe).mockImplementation((listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    });
+    const { container } = render(<App />);
+    const sand = () =>
+      container.querySelector<HTMLElement>(".dock > .digital-sand")?.dataset.grains;
+    await waitFor(() => expect(sand()).toBeTruthy());
+    const first = sand();
+    act(() => {
+      for (const listener of listeners)
+        listener({
+          type: "session_continued",
+          data: { from: "/s/first.jsonl", to: "/s/next.jsonl" },
+        });
+    });
+    expect(sand()).toBe(first);
+    act(() => {
+      for (const listener of listeners)
+        listener({
+          type: "session_reset",
+          data: { conversationId: "second", sessionPath: "/s/second.jsonl" },
+        });
+    });
+    expect(sand()).toBe(digitalSand("second"));
+    expect(sand()).not.toBe(first);
+  });
+
+  it("keeps preview rows and the reader's scroll when the full session arrives", async () => {
+    const history = [row("Read here"), row("Original reply", "assistant")];
+    const sessionPath = "/s/preview.jsonl";
+    let finish!: () => void;
+    const full = new Promise((resolve) => {
+      finish = () => resolve({ history: [...history, row("New question")] });
+    });
+    openSession((command) => {
+      if (command === "window_restore_target" || command === "agent_state")
+        return { ...state, sessionPath };
+      if (command === "agent_history_preview") return { history };
+      if (command === "agent_history") return full;
+      return undefined;
+    });
+    render(<App />);
+    const original = await screen.findByText("Read here", { selector: ".user-msg" });
+    const chat = document.querySelector<HTMLElement>(".transcript")!;
+    Object.defineProperties(chat, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } });
+    chat.scrollTop = 1150;
+    fireEvent.wheel(chat, { deltaY: -350 });
+    fireEvent.scroll(chat);
+    const scroll = vi.mocked(chat.scrollTo);
+    scroll.mockClear();
+    await act(async () => finish());
+    await screen.findByText("New question", { selector: ".user-msg" });
+    expect(screen.getByText("Read here", { selector: ".user-msg" })).toBe(original);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(chat.scrollTop).toBe(1150);
+  });
+
   it("asks for the state, commands, tasks and history at once", async () => {
     // Regression: each waited for the one before, so the transcript landed
     // after four round trips instead of one.
@@ -259,7 +328,18 @@ describe("switching back to a session", () => {
 });
 
 describe("reopening a long conversation", () => {
-  it("paints the newest rows first, then every row", async () => {
+  it("paints newest rows first and holds the reader's place as older rows mount", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
     let frames: FrameRequestCallback[] = [];
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
     vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
@@ -285,17 +365,32 @@ describe("reopening a long conversation", () => {
         .filter((h) => h.role === "user")
         .map((h) => h.text),
     );
+    // Scroll up during the first frame. Each row prepended above adds 100px.
+    const chat = document.querySelector<HTMLElement>(".transcript")!;
+    const reading = chat.firstElementChild!;
+    Object.defineProperties(chat, {
+      scrollHeight: { get: () => chat.children.length * 100 },
+      clientHeight: { value: 400 },
+    });
+    vi.spyOn(reading, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, [...chat.children].indexOf(reading) * 100 - chat.scrollTop, 600, 100),
+    );
+    chat.scrollTop = 55;
+    fireEvent.wheel(chat, { deltaY: -350 });
+    fireEvent.scroll(chat);
     // Then a few older rows a frame, never all in one. Each frame is asked for after a paint.
     await waitFor(() => {
       flushFrame();
       expect(questions().length).toBeGreaterThan(1);
     });
     expect(questions().length).toBeLessThan(20);
+    expect(reading.getBoundingClientRect().top).toBe(-55);
     await waitFor(() => {
       flushFrame();
       expect(questions()).toHaveLength(20);
     });
     expect(questions()[0]).toBe("question 0");
+    expect(reading.getBoundingClientRect().top).toBe(-55);
   });
 });
 
@@ -334,6 +429,27 @@ describe("switching back to a session mid-run", () => {
 describe("reopening a session shows how it stands", () => {
   // Regression: these came only with the stream's `ready` frame, which a switch
   // cleared, so the plan box vanished and a stopped run left no trace.
+  it("keeps the planning discussion and shows approval instead of the internal instruction", async () => {
+    const prompt = "The plan has been approved. Implement it now, following each step in order.";
+    openSession((command) =>
+      command === "agent_history"
+        ? {
+            history: [
+              row("Organize my books"),
+              row("I suggest sorting by title.", "assistant"),
+              row(prompt),
+              row("Sorted.", "assistant"),
+            ],
+          }
+        : undefined,
+    );
+    render(<App />);
+    expect(await screen.findByText("Sorted.")).toBeTruthy();
+    expect(screen.getByText("I suggest sorting by title.")).toBeTruthy();
+    expect(screen.getByText(/Plan (accepted|locked in|approved)/)).toBeTruthy();
+    expect(screen.queryByText(prompt)).toBeNull();
+  });
+
   it("puts back a plan waiting for review", async () => {
     const waiting = {
       ...state,
@@ -426,7 +542,7 @@ describe("switching sessions", () => {
   });
 });
 
-describe("the title row while a switch lands", () => {
+describe("while a session switch lands", () => {
   const projects = [
     { name: "alpha", path: "/p/alpha" },
     { name: "beta", path: "/p/beta" },
@@ -463,6 +579,7 @@ describe("the title row while a switch lands", () => {
           return {
             sessions: sessionsOf[(args as { cwd: string }).cwd]!.map((s) => ({
               id: s.id,
+              conversationId: `root-${s.id}`,
               path: `/s/${s.id}.jsonl`,
               preview: s.preview,
               lastActiveDisplay: "now",
@@ -480,6 +597,120 @@ describe("the title row while a switch lands", () => {
   }
   const sidebarRow = (title: string): HTMLElement =>
     document.querySelector<HTMLElement>(`.srow[title^="${title}"]`)!;
+
+  it.each([true, false])(
+    "keeps the empty prompt steady and inactive during a switch (running: %s)",
+    async (running) => {
+      stubMotionQuery();
+      setDoubleCheck(true);
+      onTestFinished(() => setDoubleCheck(false));
+      const action = vi.fn(() => null);
+      let selected = false;
+      let finish!: () => void;
+      twoProjects((command) => {
+        if (command === "select_project") {
+          selected = true;
+          return null;
+        }
+        if (command === "agent_prompt" || command === "agent_cancel") return action();
+        if (command !== "agent_state") return undefined;
+        if (!selected) return { ...state, cwd: "/p/alpha", sessionPath: "/s/a1.jsonl", running };
+        return new Promise((resolve) => {
+          finish = () => resolve({ ...state, cwd: "/p/beta", sessionPath: "/s/b1.jsonl" });
+        });
+      });
+      render(<App />);
+      if (running) await screen.findByTitle("Stop the run");
+      else await screen.findByPlaceholderText(DOUBLE_CHECK_PROMPT);
+      const input = screen.getByRole<HTMLTextAreaElement>("combobox");
+      const before = input.placeholder;
+      fireEvent.click(sidebarRow("Beta work"));
+      await waitFor(() => expect(finish).toBeDefined());
+      expect(input.placeholder).toBe(before);
+      const key = screen.getByTitle<HTMLButtonElement>(running ? "Stop the run" : "Send");
+      expect(key.hasAttribute("inert")).toBe(true);
+      fireEvent.click(key);
+      fireEvent.keyDown(input, { key: "Enter" });
+      await act(async () => finish());
+      await waitFor(() =>
+        expect(screen.getByTitle<HTMLButtonElement>("Send").disabled).toBe(false),
+      );
+      expect(input.placeholder).toBe(DOUBLE_CHECK_PROMPT);
+      expect(key.hasAttribute("inert")).toBe(false);
+      expect(action).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the original title and one row when a compacted session changes files again", async () => {
+    const reports: string[] = [];
+    twoProjects((command, args) => {
+      if (command === "agent_state")
+        return { ...state, cwd: "/p/alpha", sessionPath: "/s/a1.jsonl", sessionTitle: "Alpha one" };
+      if (command === "agent_history")
+        return { history: [{ ...row(""), compacted: true }, row("Continue where we left off")] };
+      if (command === "report_window_session") {
+        reports.push((args as { report: { sessionPath: string } }).report.sessionPath);
+        return null;
+      }
+      return undefined;
+    });
+    const listeners = new Set<Parameters<typeof agent.subscribe>[0]>();
+    vi.mocked(agent.subscribe).mockImplementation((listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    });
+    render(<App />);
+    const bubble = await screen.findByText("Continue where we left off", { selector: ".user-msg" });
+    await waitFor(() => expect(sidebarRow("Alpha one")).not.toBeNull());
+    expect(head().title).toBe("Alpha one");
+    act(() => {
+      for (const listener of listeners)
+        listener({ type: "session_continued", data: { from: "/s/a1.jsonl", to: "/s/a3.jsonl" } });
+    });
+    await waitFor(() => expect(reports).toContain("/s/a3.jsonl"));
+    expect(document.querySelectorAll('.srow[title^="Alpha one"]')).toHaveLength(1);
+    expect(head().title).toBe("Alpha one");
+    expect(bubble.isConnected).toBe(true);
+  });
+
+  it("paints the chosen sand on click and keeps it mounted through the session load", async () => {
+    let selected = false;
+    let finish!: () => void;
+    twoProjects((command) => {
+      if (command === "select_project") {
+        selected = true;
+        return null;
+      }
+      if (command !== "agent_state") return undefined;
+      if (!selected)
+        return { ...state, cwd: "/p/alpha", sessionPath: "/s/a1.jsonl", conversationId: "root-a1" };
+      return new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            ...state,
+            cwd: "/p/beta",
+            sessionPath: "/s/b1.jsonl",
+            conversationId: "root-b1",
+          });
+      });
+    });
+    const { container } = render(<App />);
+    const sand = () => container.querySelector<HTMLElement>(".digital-sand");
+    await waitFor(() => expect(sand()?.dataset.grains).toBe(digitalSand("root-a1")));
+    await waitFor(() => expect(sidebarRow("Beta work")).not.toBeNull());
+    const field = sand();
+    fireEvent.click(sidebarRow("Beta work"));
+    const beta = digitalSand("root-b1");
+    expect(sand()?.dataset.grains).toBe(beta);
+    await waitFor(() => expect(finish).toBeDefined());
+    expect(sand()).toBe(field);
+    expect(sand()?.dataset.grains).toBe(beta);
+    await act(async () => finish());
+    expect(sand()).toBe(field);
+    expect(sand()?.dataset.grains).toBe(beta);
+  });
 
   it("shows the clicked session's folder and title before its state loads", async () => {
     // Regression: the folder emptied and the title read "New session" until the
@@ -527,6 +758,37 @@ describe("the title row while a switch lands", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     expect(head()).toEqual({ folder: "beta", title: "Beta work" });
+  });
+
+  it("drops superseded hover work without losing a late preview for the next click", async () => {
+    const markdown = await import("./Markdown");
+    const warm = vi.spyOn(markdown, "warmMarkdown").mockImplementation(() => {});
+    let releaseBeta!: () => void;
+    const beta = [row("Beta answer", "assistant")];
+    twoProjects((command, args) => {
+      if (command === "agent_state")
+        return { ...state, cwd: "/p/alpha", sessionPath: "/s/a1.jsonl", sessionTitle: "Alpha one" };
+      if (command !== "agent_history_preview") return undefined;
+      const { path } = args as { path: string };
+      if (path === "/s/b1.jsonl")
+        return new Promise((r) => (releaseBeta = () => r({ history: beta })));
+      return { history: path === "/s/a2.jsonl" ? [row("Alpha answer", "assistant")] : [] };
+    });
+    const view = render(<App />);
+    await waitFor(() => expect(sidebarRow("Beta work")).not.toBeNull());
+    fireEvent.pointerEnter(sidebarRow("Beta work"));
+    fireEvent.focus(sidebarRow("Alpha two"));
+    await waitFor(() => expect(warm).toHaveBeenCalledWith(["Alpha answer"], expect.any(Function)));
+    const cancelled = warm.mock.lastCall![1]!;
+    expect(cancelled()).toBe(false);
+    await act(async () => releaseBeta());
+    expect(readyPreview("/s/b1.jsonl", false)).toEqual(beta);
+    expect(warm).toHaveBeenCalledTimes(1);
+    fireEvent.pointerEnter(sidebarRow("Beta work"));
+    expect(cancelled()).toBe(true);
+    await waitFor(() => expect(warm).toHaveBeenCalledWith(["Beta answer"], expect.any(Function)));
+    view.unmount();
+    expect(warm.mock.lastCall![1]!()).toBe(true);
   });
 
   it("ignores a superseded session's state landing after a newer click", async () => {
