@@ -127,7 +127,8 @@ export interface AgentLoopOptions {
    * re-rendered `tools`.
    */
   toolsRef?: { readonly current: AgentTool[] };
-  webSearch?: boolean;
+  webSearch?: AgentOptions["webSearch"];
+  getTransportSessionId?: () => string | undefined;
   maxTokens: number;
   getCompactionSettings?: () => { threshold?: number; compactAtTokens?: number };
   /** Whether the active model supports native image input. */
@@ -674,6 +675,7 @@ export function useAgentLoop(
             model: options.model,
             tools: options.toolsRef?.current ?? options.tools,
             webSearch: options.webSearch,
+            transportSessionId: options.getTransportSessionId?.(),
             maxTokens: outputCapForRequest({
               provider: options.provider,
               model: options.model,

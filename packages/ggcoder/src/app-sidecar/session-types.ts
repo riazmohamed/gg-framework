@@ -5,7 +5,12 @@ import type { AgentSession } from "@abukhaled/gg-engine/internal/core/agent-sess
 import type { ChatAgentId } from "../chat-agents/index.js";
 import type { ChildProcess } from "node:child_process";
 import type { RunOutcome } from "@abukhaled/gg-engine/internal/core/session-manager.js";
-import type { HfPullState, WorkspaceMode } from "@abukhaled/gg-protocol";
+import type {
+  HfPullState,
+  SessionPreviewProgress,
+  SessionPreviewReadout,
+  WorkspaceMode,
+} from "@abukhaled/gg-protocol";
 import type { FixAllRunner } from "./fix-all-runner.js";
 import type { AskUserBridge } from "@abukhaled/gg-engine/internal/core/ask-user.js";
 import type { PlayCoderControl, PlayHint } from "./play-mail.js";
@@ -53,6 +58,8 @@ export interface SessionContext extends PlayCoderControl {
   openAsks: () => Array<{ id: string; questions: AskQuestion[] }>;
   /** Settle a question from the phone and close the window's card. */
   answerAsk: (id: string, result: AskUserResult) => boolean;
+  previewProgress: () => SessionPreviewProgress | undefined;
+  previewReadout: () => SessionPreviewReadout;
   /** How the latest run ended; null before any run, or while one is in progress. */
   lastRunOutcome: () => RunOutcome | null;
   /**
