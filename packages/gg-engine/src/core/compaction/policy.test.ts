@@ -253,6 +253,7 @@ describe("resolveCompactionPolicy", () => {
       anthropic: 400_000,
       openai: 231_200,
       sakana: 340_000,
+      nearai: 340_000,
       palsu: 340_000,
       xai: 170_000,
       gemini: 400_000,

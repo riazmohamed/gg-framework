@@ -36,6 +36,7 @@ const PROVIDERS = [
   "opencode",
   "opencode-go",
   "sakana",
+  "nearai",
   "xai",
 ] as const;
 const THINKING_LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;

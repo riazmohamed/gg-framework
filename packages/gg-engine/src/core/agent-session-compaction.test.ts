@@ -91,6 +91,7 @@ beforeEach(async () => {
     "anthropic",
     "openai",
     "sakana",
+    "nearai",
     "xai",
     "gemini",
     "moonshot",

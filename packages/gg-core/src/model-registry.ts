@@ -519,6 +519,40 @@ export const MODELS: ModelInfo[] = [
     // The rolling alias now serves v2.0 (2026-09-11), which keeps max effort.
     maxThinkingLevel: "max",
   },
+  // ── NEAR AI Cloud ──────────────────────────────────────
+  // OpenAI-compatible (https://cloud-api.near.ai/v1), served from attested
+  // TEEs. Both checked against the public /v1/models list on 2026-12-21.
+  // NEAR's endpoint is sent no reasoning_effort (see gg-ai stream.ts), so both
+  // are registered without a thinking ladder; they still reason on their own.
+  // DeepSeek V4.1 Flash Abliterated: 1M context, tools + reasoning, $0.30/$1.20
+  // per 1M, text only per NEAR's description. No output cap is published;
+  // 128K is a conservative choice below DeepSeek's own 384K.
+  {
+    id: "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated",
+    name: "DeepSeek V4.1 Flash Abliterated",
+    provider: "nearai",
+    contextWindow: 1_048_576,
+    maxOutputTokens: 128_000,
+    supportsThinking: false,
+    supportsImages: false,
+    supportsVideo: false,
+    costTier: "low",
+    maxThinkingLevel: "low",
+  },
+  {
+    // Qwen 3.8 27B Abliterated (FP8): 262K context, 65,536 max output, text +
+    // image, tools + reasoning, $0.04/$1.35 per 1M.
+    id: "Qwen/Qwen3.8-27B-abliterated",
+    name: "Qwen 3.8 27B Abliterated",
+    provider: "nearai",
+    contextWindow: 262_144,
+    maxOutputTokens: 65_536,
+    supportsThinking: false,
+    supportsImages: true,
+    supportsVideo: false,
+    costTier: "low",
+    maxThinkingLevel: "low",
+  },
   // ── xAI (Grok) ─────────────────────────────────────────
   // Grok 4.7 (released 2026-09-21) — xAI's flagship for coding, agentic tasks,
   // and knowledge work: a new, larger base model with a longer RL run weighted
@@ -1397,6 +1431,7 @@ const DEFAULT_MODEL_IDS: Partial<Record<Provider, string>> = {
   "opencode-go": "opencode-go/kimi-k3",
   openrouter: "qwen/qwen3.8-max-0902",
   sakana: "fugu",
+  nearai: "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated",
   xai: "grok-4.7",
 };
 const FALLBACK_DEFAULT_MODEL_ID = "claude-sonnet-5-5";

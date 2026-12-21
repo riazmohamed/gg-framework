@@ -34,6 +34,7 @@ const SettingsSchema = z.object({
       "opencode",
       "opencode-go",
       "sakana",
+      "nearai",
       "xai",
       // The desktop app's local endpoints. Rejecting it reset the whole file (#133).
       "local",

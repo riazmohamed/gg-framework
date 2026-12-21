@@ -20,6 +20,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   "opencode-go": "OpenCode Go",
   opencode: "OpenCode",
   sakana: "Sakana (Fugu)",
+  nearai: "NEAR AI",
   openrouter: "OpenRouter",
   local: "Local",
 };
@@ -43,6 +44,7 @@ const PROVIDER_ORDER = [
   "opencode-go",
   "opencode",
   "sakana",
+  "nearai",
   "openrouter",
 ];
 

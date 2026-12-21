@@ -231,7 +231,7 @@ function printHelp(): void {
     ["-v, --version", "Show version number"],
     [
       "--provider <name>",
-      "AI provider (anthropic, xiaomi, openai, gemini, glm, moonshot, minimax, deepseek, openrouter, sakana, xai)",
+      "AI provider (anthropic, xiaomi, openai, gemini, glm, moonshot, minimax, deepseek, openrouter, sakana, nearai, xai)",
     ],
     ["--model <name>", "Model to use (e.g. claude-sonnet-5, gpt-6.3-astra)"],
     ["--max-turns <n>", "Maximum agent turns per prompt"],
@@ -480,6 +480,7 @@ function main(): void {
     if (p === "opencode-go") return "opencode-go/kimi-k3";
     if (p === "openrouter") return "qwen/qwen3.8-max-0902";
     if (p === "sakana") return "fugu";
+    if (p === "nearai") return "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated";
     if (p === "xai") return "grok-4.7";
     return "claude-opus-5-5";
   }
@@ -1237,6 +1238,7 @@ async function runSessions(): Promise<void> {
     if (p === "opencode") return "opencode/kimi-k3";
     if (p === "opencode-go") return "opencode-go/kimi-k3";
     if (p === "sakana") return "fugu";
+    if (p === "nearai") return "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated";
     if (p === "xai") return "grok-4.7";
     return "claude-opus-5-5";
   }
@@ -1735,6 +1737,7 @@ async function resolveActiveProvider(
     "opencode-go",
     "opencode",
     "sakana",
+    "nearai",
     "xai",
     // Counts once a scan has given a running local server a credential.
     "local",

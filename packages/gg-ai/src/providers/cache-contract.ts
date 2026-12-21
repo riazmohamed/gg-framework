@@ -65,6 +65,11 @@ export const PROVIDER_CACHE_CONTRACTS = {
   deepseek: { caching: "implicit", requires: APPEND_ONLY, liveCheck: true },
   xiaomi: { caching: "implicit", requires: APPEND_ONLY, liveCheck: true },
   sakana: { caching: "implicit", requires: APPEND_ONLY, liveCheck: true },
+  nearai: {
+    caching: "implicit",
+    requires: `${APPEND_ONLY}; the model's backend decides whether it caches`,
+    liveCheck: true,
+  },
   openrouter: {
     caching: "implicit",
     requires: `${APPEND_ONLY}; the upstream model decides whether it caches`,

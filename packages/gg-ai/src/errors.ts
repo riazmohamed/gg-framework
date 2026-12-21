@@ -163,6 +163,7 @@ const PROVIDER_DISPLAY: Record<string, string> = {
   deepseek: "DeepSeek",
   openrouter: "OpenRouter",
   sakana: "Sakana",
+  nearai: "NEAR AI",
   xai: "xAI (Grok)",
   huggingface: "Hugging Face",
   opencode: "OpenCode",

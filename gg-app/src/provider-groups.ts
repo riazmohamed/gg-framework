@@ -34,6 +34,7 @@ const COUNTRY: Record<string, ProviderGroupId> = {
   huggingface: "gw",
   "opencode-go": "gw",
   opencode: "gw",
+  nearai: "gw",
 };
 
 export function providerGroupOf(value: string): ProviderGroupId {

@@ -232,6 +232,20 @@ providerRegistry.register("sakana", {
     }),
 });
 
+providerRegistry.register("nearai", {
+  // NEAR AI Cloud: OpenAI-compatible Chat Completions, models served from
+  // attested TEEs. Its endpoint takes no sampling or reasoning_effort params
+  // (/v1/models lists none), so thinking is never sent; reasoning models
+  // still stream their reasoning, read through the usual field aliases.
+  stream: (options) =>
+    streamOpenAI({
+      ...options,
+      thinking: undefined,
+      webSearch: false,
+      baseUrl: options.baseUrl ?? "https://cloud-api.near.ai/v1",
+    }),
+});
+
 providerRegistry.register("xai", {
   // xAI API key on xAI's Responses API (see providers/xai-responses.ts): Chat
   // Completions is deprecated for Grok reasoning models and can't carry the

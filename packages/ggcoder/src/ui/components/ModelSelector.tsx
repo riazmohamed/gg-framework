@@ -34,6 +34,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   opencode: "OpenCode",
   "opencode-go": "OpenCode Go",
   sakana: "Sakana",
+  nearai: "NEAR AI",
   xai: "xAI",
   local: "Local",
 };

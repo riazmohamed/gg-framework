@@ -81,6 +81,7 @@ const VALID_PROVIDERS = new Set<Provider>([
   "opencode",
   "opencode-go",
   "sakana",
+  "nearai",
   "xai",
 ]);
 

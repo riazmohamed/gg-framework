@@ -40,6 +40,8 @@ function defaultBaseUrl(provider: Provider): string | undefined {
       return "https://opencode.ai/inference/go/openai/v1";
     case "sakana":
       return "https://api.sakana.ai/v1";
+    case "nearai":
+      return "https://cloud-api.near.ai/v1";
     case "local":
     case "palsu":
       return undefined;

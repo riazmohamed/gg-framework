@@ -269,6 +269,14 @@ const ALL_AUTH_PROVIDERS: AuthProviderMeta[] = [
     methodDetails: apiKeyDetails("Sakana API key", "Pay per token, from your Sakana account."),
   },
   {
+    value: "nearai",
+    label: "NEAR AI",
+    description: "DeepSeek V4.1 Flash Abliterated, Qwen 3.8 27B Abliterated",
+    methods: ["apikey"],
+    apiKeyLabel: "NEAR AI",
+    methodDetails: apiKeyDetails("NEAR AI Cloud API key", "Pay per token, from cloud.near.ai."),
+  },
+  {
     value: "opencode-go",
     label: "OpenCode Go",
     description: "Kimi K3, GLM-5.3, GLM-5.3-Flash and more Go models",

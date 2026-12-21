@@ -29,6 +29,7 @@ export const ALL_PROVIDERS: Provider[] = [
   "opencode",
   // Japan, then provider-agnostic gateway last
   "sakana",
+  "nearai",
   "openrouter",
 ];
 

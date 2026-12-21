@@ -2963,6 +2963,7 @@ export function App(props: AppProps) {
               | "opencode"
               | "opencode-go"
               | "sakana"
+              | "nearai"
               | "xai",
           );
           await sm.set("defaultModel", newModelId);

@@ -14,6 +14,8 @@ export type Provider =
   | "deepseek"
   | "openrouter"
   | "sakana"
+  /** NEAR AI Cloud (OpenAI-compatible, private TEE inference). */
+  | "nearai"
   | "xai"
   | "palsu"
   /** Hugging Face Inference Providers router (OpenAI-compatible). */
