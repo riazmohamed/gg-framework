@@ -1093,3 +1093,9 @@ release could compile the sidecar against a stale `gg-core/dist` — the same tr
 note above describes, but in CI where nobody sees it. `gg-app/scripts/release-workflow.test.mjs`
 now asserts the exact four-command build order as a regression test, so editing that step means
 editing its assertion in the same commit (both carry the `@abukhaled` scope on this branch).
+
+## Pick up here
+
+- **Where things stand (2026-12-21):** `rebrand/abukhaled` is synced with upstream gg-app v0.162.1 (spine 8.6.4) and pushed. ogcoder is relinked on the Mac and Mint. The NEAR AI provider is on this branch and on og-mac (dbf6d99e); GG Coder 0.162.102 with it is installed.
+- **Next:** Riaz runs `ogcoder login` › NEAR AI on Mint too (keys are not copied). Nobody has tried either NEAR model with a real key yet; DeepSeek's 128K output cap is a guess, so adjust it if NEAR rejects long replies.
+- **Open questions:** the three "Ask first" TUI ports from the 2026-12-21 sync (live progress, `--resume` model restore, MCP retry); whether to add NEAR's newer `DeepSeek-V4.1-Flash-1214-abliterated`.
