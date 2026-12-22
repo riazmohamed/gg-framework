@@ -49,7 +49,7 @@ import { getAppPaths } from "@abukhaled/gg-core/paths";
 ```ts
 import { AuthStorage, discoverLocalModels, getModel } from "@abukhaled/gg-core";
 
-const model = getModel("claude-sonnet-5-5");
+const model = getModel("claude-sonnet-5-6");
 console.log(model?.contextWindow);
 
 const auth = new AuthStorage();
