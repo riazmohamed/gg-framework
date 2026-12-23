@@ -824,6 +824,23 @@ export function reportPhone(report: { draft?: string; focused?: boolean }): void
   }).catch(() => {});
 }
 
+/** What the title bar's phone key shows when the sidecar gives it nothing to say. */
+export const PHONE_HANDOFF_FAILED = "Couldn't send this chat to your phone.";
+
+/** Send this window's chat to the pew2 phone app. Resolves with words to show; never throws. */
+export async function handoffToPhone(): Promise<{ ok: boolean; message: string }> {
+  try {
+    await waitForReady();
+    const result = await invoke<{ ok?: unknown; message?: unknown }>("agent_phone_handoff");
+    if (typeof result.message === "string" && result.message.trim()) {
+      return { ok: result.ok === true, message: result.message };
+    }
+  } catch {
+    // The window has no session yet, or the sidecar is not answering.
+  }
+  return { ok: false, message: PHONE_HANDOFF_FAILED };
+}
+
 /** Retitle a listed session, open in a window or not. Resolves to the saved title. */
 export async function renameSession(path: string, title: string): Promise<string> {
   await waitForReady();

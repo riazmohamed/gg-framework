@@ -21,13 +21,18 @@ function renderTitleBar(
     shipKey?: React.ReactElement;
     liveKey?: React.ComponentProps<typeof TitleBarActions>["liveKey"];
     mapKey?: React.ComponentProps<typeof TitleBarActions>["mapKey"];
+    phoneKey?: React.ComponentProps<typeof TitleBarActions>["phoneKey"];
+    onShowPanel?: () => void;
+    workspaceMode?: WorkspaceMode;
   } = {},
 ): void {
   render(
     <TitleBarActions
       liveKey={opts.liveKey}
       mapKey={opts.mapKey}
-      workspaceMode="code"
+      phoneKey={opts.phoneKey}
+      onShowPanel={opts.onShowPanel}
+      workspaceMode={opts.workspaceMode ?? "code"}
       isGoal={opts.isGoal ?? false}
       goalTally={opts.goalTally ?? null}
       goalState={opts.goalState}
@@ -185,6 +190,92 @@ describe("TitleBarActions", () => {
     renderTitleBar({ isGoal: true, goalTally: EMPTY_TALLY, goalState: "paused", onPause });
     fireEvent.click(screen.getByRole("button", { name: "Resume the goal" }));
     expect(onPause).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("TitleBarActions phone key", () => {
+  const phone = (onSend = vi.fn(), sending = false) => ({ sending, onSend });
+  const key = () => screen.getByRole("button", { name: "Send this chat to your phone" });
+
+  it("sits left of the ship key in a code window and sends the chat on a click", () => {
+    const onSend = vi.fn();
+    renderTitleBar({ phoneKey: phone(onSend) });
+    const ship = screen.getByRole("button", { name: "Commit & push to main" });
+    expect(key().compareDocumentPosition(ship) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Icon only, so the name and the tooltip carry what it does.
+    expect(key().textContent).toBe("");
+    expect(key().getAttribute("title")).toBe("Send this chat to your phone");
+    expect(key().querySelector('[data-icon="phone"]')).not.toBeNull();
+    // On its own it sits in the pill the other title-row icon keys use.
+    expect(key().parentElement?.className).toBe("head-keys");
+    fireEvent.click(key());
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("is in a goal window too, beside the readout's own keys", () => {
+    renderTitleBar({ isGoal: true, phoneKey: phone(), goalTally: EMPTY_TALLY });
+    expect(key()).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Commit & push to main" })).toBeTruthy();
+  });
+
+  it("stays out of Chat and Motion windows, whose chats the phone app does not list", () => {
+    for (const workspaceMode of ["chat", "motion"] as const) {
+      renderTitleBar({ workspaceMode, phoneKey: phone() });
+      expect(screen.queryByRole("button", { name: /your phone/ })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says it is sending, and takes no second click until that ends", () => {
+    const onSend = vi.fn();
+    renderTitleBar({ phoneKey: phone(onSend, true) });
+    const sending = screen.getByRole("button", { name: "Sending this chat to your phone" });
+    expect((sending as HTMLButtonElement).disabled).toBe(true);
+    expect(sending.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(sending);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("shares the Map and Live pill while the side panel is closed", () => {
+    renderTitleBar({
+      phoneKey: phone(),
+      onShowPanel: vi.fn(),
+      mapKey: { open: false, onToggle: vi.fn() },
+      liveKey: { state: "off", open: false, onToggle: vi.fn() },
+    });
+    const pill = key().parentElement!;
+    expect(pill.className).toBe("head-keys");
+    expect([...pill.children].map((child) => child.id)).toEqual([
+      "map-key",
+      "live-key",
+      "phone-key",
+    ]);
+    expect(screen.getByRole("button", { name: "Show side panel" })).toBeTruthy();
+  });
+
+  it("stays in the title row when the open panel carries the Map and Live keys", () => {
+    renderTitleBar({
+      phoneKey: phone(),
+      onShowPanel: vi.fn(),
+      mapKey: { open: true, onToggle: vi.fn(), inPanel: true },
+      liveKey: { state: "live", open: false, onToggle: vi.fn(), inPanel: true },
+    });
+    expect(key().parentElement?.className).toBe("head-keys");
+    expect(screen.queryByRole("button", { name: /Feature map/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Commit & push to main" })).toBeTruthy();
+  });
+
+  it("leaves the bar exactly as it was when no phone key is given", () => {
+    renderTitleBar({
+      onShowPanel: vi.fn(),
+      mapKey: { open: true, onToggle: vi.fn(), inPanel: true },
+      liveKey: { state: "live", open: false, onToggle: vi.fn(), inPanel: true },
+    });
+    expect(screen.queryByRole("button", { name: /your phone/ })).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Commit & push to main",
+    ]);
+    expect(document.querySelector(".head-keys")).toBeNull();
   });
 });
 

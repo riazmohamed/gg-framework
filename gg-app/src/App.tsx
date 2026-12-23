@@ -112,6 +112,7 @@ import {
   type PrAnswer,
   type PrRef,
   openWhatsNewWindow,
+  handoffToPhone,
 } from "./agent";
 import { isWorking } from "./session-status";
 import { changesReply, latestPrCards, prCardItem, shipReply } from "./pr-card";
@@ -1135,6 +1136,14 @@ function App({ afterSetup = false }: { afterSetup?: boolean }): React.ReactEleme
   });
   // Initialize-git modal (shown via the top-right button when not yet a repo).
   const [showInitGit, setShowInitGit] = useState(false);
+  // The title bar's phone key: this window's chat, sent to the pew2 phone app.
+  const [phoneSending, setPhoneSending] = useState(false);
+  const sendToPhone = useCallback(() => {
+    setPhoneSending(true);
+    void handoffToPhone()
+      .then((result) => toast(result.message, result.ok ? "success" : "warning", 8000))
+      .finally(() => setPhoneSending(false));
+  }, []);
   // Previews can paint the session, but only the live session can take actions.
   const [hydrated, setHydrated] = useState(false);
   const [previewLine, setPreviewLine] = useState<WorkingLineProps | null>(null);
@@ -5842,6 +5851,7 @@ function App({ afterSetup = false }: { afterSetup?: boolean }): React.ReactEleme
                 running={shownRunning}
                 needsGitInit={needsGitInit}
                 onInitGit={() => setShowInitGit(true)}
+                phoneKey={{ sending: phoneSending, onSend: sendToPhone }}
                 shipKey={
                   (gitTabReady || awaitingGit) && !gitShown ? (
                     <ShipButton

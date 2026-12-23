@@ -78,6 +78,31 @@ export function MapKey({
   );
 }
 
+/** Sends the window's chat to the pew2 phone app, and says so while it goes. */
+export function PhoneKey({
+  sending,
+  onSend,
+}: {
+  sending: boolean;
+  onSend: () => void;
+}): React.ReactElement {
+  const label = sending ? "Sending this chat to your phone" : "Send this chat to your phone";
+  return (
+    <button
+      type="button"
+      id="phone-key"
+      className="key key-sm phone-key"
+      disabled={sending}
+      aria-busy={sending}
+      aria-label={label}
+      title={label}
+      onClick={onSend}
+    >
+      <Icon name="phone" size={16} />
+    </button>
+  );
+}
+
 /** What the goal's play/pause control says, by what the goal is doing. */
 const GOAL_STATE_LABEL: Readonly<Record<"running" | "paused" | "stopped", string>> = {
   running: "Pause the goal",
@@ -100,6 +125,7 @@ export function TitleBarActions({
   shipKey,
   liveKey,
   mapKey,
+  phoneKey,
   onShowPanel,
 }: {
   onShowPanel?: () => void;
@@ -124,8 +150,13 @@ export function TitleBarActions({
     /** The panel shows, and its head carries the key: none here. */
     inPanel?: boolean;
   };
+  /** Code and Goal windows, the chats pew2 can show: send this one to the phone. */
+  phoneKey?: React.ComponentProps<typeof PhoneKey>;
 }): React.ReactElement | null {
   const showGit = workspaceMode === "code" || isGoal;
+  const phone = phoneKey && showGit ? <PhoneKey {...phoneKey} /> : null;
+  // On its own it gets the pill the other title-row icon keys sit in.
+  const phonePill = phone && <div className="head-keys">{phone}</div>;
   const gitKey =
     needsGitInit && !isGoal ? (
       <button
@@ -143,12 +174,21 @@ export function TitleBarActions({
   const { inPanel = false, ...liveKeyProps } = liveKey ?? {};
   const { inPanel: mapInPanel = false, ...mapKeyProps } = mapKey ?? {};
   if (onShowPanel && !isGoal && liveKey && mapKey) {
-    if (inPanel) return gitKey;
+    if (inPanel) {
+      if (!phonePill) return gitKey;
+      return (
+        <>
+          {phonePill}
+          {gitKey}
+        </>
+      );
+    }
     return (
       <>
         <div className="head-keys">
           <MapKey open={mapKey.open} onToggle={mapKey.onToggle} />
           <LiveKey state={liveKey.state} open={liveKey.open} onToggle={liveKey.onToggle} />
+          {phone}
         </div>
         {gitKey}
         <div className="head-keys">
@@ -176,6 +216,7 @@ export function TitleBarActions({
       {liveKey && !isGoal && !inPanel && (
         <LiveKey {...(liveKeyProps as React.ComponentProps<typeof LiveKey>)} />
       )}
+      {phonePill}
       {showGit && gitKey}
     </>
   );

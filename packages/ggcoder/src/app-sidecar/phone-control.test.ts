@@ -5,6 +5,10 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  HANDOFF_NO_CHAT,
+  HANDOFF_NO_PEW2,
+  HANDOFF_NO_WINDOW,
+  HANDOFF_SENT,
   createPhoneControl,
   type PhoneControl,
   type PhoneShellCommand,
@@ -26,6 +30,8 @@ interface Harness {
   settled: { sessionId: string; id: string; result: AskUserResult }[];
   /** Requests forwarded to a window's own routes. */
   forwarded: { sessionId: string; method: string; url: string; body: unknown }[];
+  /** Each time the Phone control switch was saved to settings. */
+  saved: boolean[];
   close: () => Promise<void>;
 }
 
@@ -59,6 +65,7 @@ async function harness(enabled = true): Promise<Harness> {
   const openAsks = new Map<string, Set<string>>();
   const settled: Harness["settled"] = [];
   const forwarded: Harness["forwarded"] = [];
+  const saved: boolean[] = [];
   const phone = createPhoneControl({
     discoveryFile: file,
     appVersion: "0.97.5",
@@ -87,6 +94,11 @@ async function harness(enabled = true): Promise<Harness> {
     findSessionById: async (id) => (id === "conv-9" ? "/s/conv-9.jsonl" : null),
     windowsPollMs: 20,
     planAcceptTimeoutMs: 300,
+    saveEnabled: async (enabled) => {
+      saved.push(enabled);
+    },
+    handoffWaitMs: 150,
+    handoffSettleMs: 5,
   });
   const server = http.createServer((req, res) => {
     if (
@@ -116,6 +128,7 @@ async function harness(enabled = true): Promise<Harness> {
     openAsks,
     settled,
     forwarded,
+    saved,
     close: async () => {
       phone.dispose();
       server.closeAllConnections();
@@ -581,5 +594,144 @@ describe("phone control model and thinking (v1.3)", () => {
     while (!text.includes('"windows"')) text += decoder.decode((await reader.read()).value);
     await reader.cancel();
     expect(text).toContain('{"type":"windows"}');
+  });
+});
+
+describe("phone control handoff (v1.4)", () => {
+  /** pew2's side of `/phone/events`: the events it has been sent. */
+  async function listen(h: Harness) {
+    const res = await call(h, "GET", "/phone/events");
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    const events: Record<string, unknown>[] = [];
+    let buf = "";
+    return {
+      events,
+      async until(n: number) {
+        while (events.length < n) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value);
+          let i: number;
+          while ((i = buf.indexOf("\n\n")) >= 0) {
+            const frame = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            if (frame.startsWith("data: ")) {
+              events.push(JSON.parse(frame.slice(6)) as Record<string, unknown>);
+            }
+          }
+        }
+      },
+      stop: () => reader.cancel(),
+    };
+  }
+  const chat = (sessionId: string) => win(sessionId, { agentSessionId: `conv-${sessionId}` });
+
+  it("on, with pew2 listening: the event goes out at once and nothing else changes", async () => {
+    const h = await harness();
+    h.windows.push(chat("a"), chat("b"));
+    const pew2 = await listen(h);
+    expect(await h.phone.handoff("b")).toEqual({ ok: true, message: HANDOFF_SENT });
+    await pew2.until(1);
+    await pew2.stop();
+    // The window is named by the app's own id, as every other event names it.
+    expect(pew2.events).toEqual([{ type: "handoff", sessionId: "b" }]);
+    expect(h.phone.enabled).toBe(true);
+    // Already on: the switch is not saved again, and no window was touched.
+    expect(h.saved).toEqual([]);
+    expect(h.relayed).toEqual([]);
+    expect(h.shell).toEqual([]);
+  });
+
+  it("off: turns Phone control on, waits for pew2, then saves the switch", async () => {
+    const h = await harness(false);
+    h.windows.push(chat("a"));
+    expect(fs.existsSync(h.file)).toBe(false);
+    const pressed = h.phone.handoff("a");
+    // On at once, so pew2 can find the app; not saved until it answers.
+    expect(h.phone.enabled).toBe(true);
+    expect(fs.existsSync(h.file)).toBe(true);
+    expect(h.saved).toEqual([]);
+    const pew2 = await listen(h);
+    expect(await pressed).toEqual({ ok: true, message: HANDOFF_SENT });
+    await pew2.until(1);
+    await pew2.stop();
+    expect(pew2.events).toEqual([{ type: "handoff", sessionId: "a" }]);
+    expect(h.saved).toEqual([true]);
+    expect(h.phone.enabled).toBe(true);
+  });
+
+  it("no pew2 listening: says so, and leaves the switch as it was", async () => {
+    const off = await harness(false);
+    off.windows.push(chat("a"));
+    expect(await off.phone.handoff("a")).toEqual({ ok: false, message: HANDOFF_NO_PEW2 });
+    expect(off.phone.enabled).toBe(false);
+    expect(fs.existsSync(off.file)).toBe(false);
+    expect(off.saved).toEqual([]);
+    expect((await call(off, "GET", "/phone/ping")).status).toBe(404);
+
+    // Already on by the user's choice: a miss does not turn it off.
+    const on = await harness();
+    on.windows.push(chat("a"));
+    expect(await on.phone.handoff("a")).toEqual({ ok: false, message: HANDOFF_NO_PEW2 });
+    expect(on.phone.enabled).toBe(true);
+    expect(fs.existsSync(on.file)).toBe(true);
+    expect(on.saved).toEqual([]);
+  });
+
+  it("a window with no chat yet, or one that has gone, is refused without touching the switch", async () => {
+    const h = await harness(false);
+    h.windows.push(win("fresh"));
+    expect(await h.phone.handoff("fresh")).toEqual({ ok: false, message: HANDOFF_NO_CHAT });
+    expect(await h.phone.handoff("gone")).toEqual({ ok: false, message: HANDOFF_NO_WINDOW });
+    expect(h.phone.enabled).toBe(false);
+    expect(fs.existsSync(h.file)).toBe(false);
+    expect(h.saved).toEqual([]);
+  });
+
+  it("the switch set by hand while a handoff waits is the one that stands", async () => {
+    // Turned on in Settings meanwhile: the miss must not turn it back off.
+    const on = await harness(false);
+    on.windows.push(chat("a"));
+    const waiting = on.phone.handoff("a");
+    on.phone.setEnabled(true);
+    expect(await waiting).toEqual({ ok: false, message: HANDOFF_NO_PEW2 });
+    expect(on.phone.enabled).toBe(true);
+    expect(fs.existsSync(on.file)).toBe(true);
+
+    // Turned off meanwhile: the handoff ends there, and it stays off.
+    const off = await harness();
+    off.windows.push(chat("a"));
+    const stopped = off.phone.handoff("a");
+    off.phone.setEnabled(false);
+    expect(await stopped).toEqual({ ok: false, message: HANDOFF_NO_PEW2 });
+    expect(off.phone.enabled).toBe(false);
+  });
+
+  it("two presses while pew2 connects each get their answer, and the switch is saved once", async () => {
+    const h = await harness(false);
+    h.windows.push(chat("a"), chat("b"));
+    const first = h.phone.handoff("a");
+    const second = h.phone.handoff("b");
+    const pew2 = await listen(h);
+    expect(await Promise.all([first, second])).toEqual([
+      { ok: true, message: HANDOFF_SENT },
+      { ok: true, message: HANDOFF_SENT },
+    ]);
+    await pew2.until(2);
+    await pew2.stop();
+    expect(pew2.events).toEqual([
+      { type: "handoff", sessionId: "a" },
+      { type: "handoff", sessionId: "b" },
+    ]);
+    expect(h.saved).toEqual([true]);
+  });
+
+  it("quitting the app ends a waiting handoff instead of leaving it hanging", async () => {
+    const h = await harness();
+    h.windows.push(chat("a"));
+    const waiting = h.phone.handoff("a");
+    h.phone.dispose();
+    expect(await waiting).toEqual({ ok: false, message: HANDOFF_NO_PEW2 });
   });
 });

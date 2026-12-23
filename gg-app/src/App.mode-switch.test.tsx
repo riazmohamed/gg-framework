@@ -352,7 +352,7 @@ describe("going back to a mode", () => {
     await waitFor(() => expect(finish).toBeTypeOf("function"), slow);
     expect(document.querySelector(".head-title")?.textContent).toContain("Release build");
     const keys = [...document.querySelectorAll(".head-trail button")];
-    expect(keys.map((b) => b.id)).toEqual(["map-key", "live-key", "changes-key", ""]);
+    expect(keys.map((b) => b.id)).toEqual(["map-key", "live-key", "phone-key", "changes-key", ""]);
     expect(document.querySelector(".head-trail .git-ship")).toBeNull();
     await act(async () => finish());
     await sessionLoaded();

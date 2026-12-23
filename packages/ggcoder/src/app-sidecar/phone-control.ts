@@ -21,6 +21,9 @@ import { readCappedBody } from "../utils/http-body.js";
  * abort), and `GG_APP_PHONE <json>` stdout lines the Rust shell acts on (open a
  * window, focus one, close one). The shell reports a phone-opened window's new
  * session back on `POST /phone-shell/opened` (app token, not the phone token).
+ *
+ * v1.4: a window's own phone button goes the other way. `handoff()` tells pew2
+ * to send that window's chat to the phone, as a `handoff` event on the stream.
  */
 
 export type PhoneWindowMode = "code" | "goal" | "chat" | "motion";
@@ -59,6 +62,18 @@ export interface PhonePlan {
 }
 
 export type PhonePlanDecision = "accept" | "feedback" | "reject";
+
+/** What a window's phone button is told (v1.4): whether it went, in words to show. */
+export interface PhoneHandoffResult {
+  ok: boolean;
+  message: string;
+}
+
+export const HANDOFF_SENT = "Sent to your phone.";
+export const HANDOFF_NO_WINDOW = "This window is no longer open.";
+export const HANDOFF_NO_CHAT = "Send this chat's first message, then send it to your phone.";
+export const HANDOFF_NO_PEW2 =
+  "pew2 isn't running on this computer, so there is no phone to send this chat to.";
 
 /** What `GG_APP_PHONE` lines ask the Rust shell to do. */
 export type PhoneShellCommand =
@@ -106,6 +121,12 @@ export interface PhoneControlDeps {
   planAcceptTimeoutMs?: number;
   pingIntervalMs?: number;
   windowsPollMs?: number;
+  /** Save the Phone control switch as Settings does: the phone button turns it on (v1.4). */
+  saveEnabled?: (enabled: boolean) => Promise<void>;
+  /** How long a handoff waits for pew2 to open `/phone/events`. */
+  handoffWaitMs?: number;
+  /** The beat pew2 is given after connecting, before the event is sent. */
+  handoffSettleMs?: number;
 }
 
 export interface PhoneControl {
@@ -131,6 +152,12 @@ export interface PhoneControl {
   /** A window's open questions, after any change (opened, answered, closed). */
   asksChanged: (sessionId: string, asks: PhoneAsk[]) => void;
   sessionClosed: (sessionId: string) => void;
+  /**
+   * A window's phone button (v1.4): turn Phone control on if it is off, wait
+   * for pew2 to listen, and tell it to send this window's chat to the phone.
+   * Never rejects.
+   */
+  handoff: (sessionId: string) => Promise<PhoneHandoffResult>;
   /** Clean exit: drop the discovery file and close streams. */
   dispose: () => void;
 }
@@ -195,6 +222,37 @@ export function createPhoneControl(deps: PhoneControlDeps): PhoneControl {
   let lastSignature = "";
   let ping: NodeJS.Timeout | null = null;
   let poll: NodeJS.Timeout | null = null;
+  /** Handoffs waiting for pew2 to open its event stream. */
+  const listenerWaits = new Set<(listening: boolean) => void>();
+  /** A handoff turned the switch on and pew2 has not answered yet: not saved, and undone if it never does. */
+  let provisional = false;
+
+  function applyEnabled(next: boolean): void {
+    if (next === enabled) return;
+    enabled = next;
+    if (enabled) {
+      writeDiscovery();
+    } else {
+      removeDiscovery();
+      stopTimers();
+      closeClients();
+      for (const settle of [...listenerWaits]) settle(false);
+    }
+  }
+
+  function pew2Listening(timeoutMs: number): Promise<boolean> {
+    if (clients.size > 0) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const settle = (listening: boolean) => {
+        clearTimeout(timer);
+        listenerWaits.delete(settle);
+        resolve(listening);
+      };
+      const timer = setTimeout(() => settle(false), timeoutMs);
+      timer.unref?.();
+      listenerWaits.add(settle);
+    });
+  }
 
   function writeDiscovery(): void {
     if (!enabled || port === null) return;
@@ -499,6 +557,7 @@ export function createPhoneControl(deps: PhoneControlDeps): PhoneControl {
         res.write(": connected\n\n");
         clients.add(res);
         startTimers();
+        for (const settle of [...listenerWaits]) settle(true);
         req.on("close", () => {
           clients.delete(res);
           if (clients.size === 0) stopTimers();
@@ -601,15 +660,9 @@ export function createPhoneControl(deps: PhoneControlDeps): PhoneControl {
     },
     token,
     setEnabled(next) {
-      if (next === enabled) return;
-      enabled = next;
-      if (enabled) {
-        writeDiscovery();
-      } else {
-        removeDiscovery();
-        stopTimers();
-        closeClients();
-      }
+      // The user's own choice, whichever way: nothing of a handoff's to undo.
+      provisional = false;
+      applyEnabled(next);
     },
     setPort(p) {
       port = p;
@@ -655,7 +708,41 @@ export function createPhoneControl(deps: PhoneControlDeps): PhoneControl {
       lastSignature = windowsSignature(deps.listWindows());
       emit({ type: "windows" });
     },
+    async handoff(sessionId) {
+      const win = windowOf(sessionId);
+      if (!win) return { ok: false, message: HANDOFF_NO_WINDOW };
+      // pew2 links a window by its conversation: there is none to name yet.
+      if (!win.agentSessionId) return { ok: false, message: HANDOFF_NO_CHAT };
+      if (!enabled) {
+        // The button means "use my phone": the switch follows it once pew2 answers.
+        applyEnabled(true);
+        provisional = true;
+      }
+      const hadToWait = clients.size === 0;
+      if (!(await pew2Listening(deps.handoffWaitMs ?? 12_000))) {
+        if (provisional) {
+          provisional = false;
+          applyEnabled(false);
+        }
+        return { ok: false, message: HANDOFF_NO_PEW2 };
+      }
+      if (provisional) {
+        provisional = false;
+        // Not waited for: presses must reach pew2 in the order they were made.
+        void deps.saveEnabled?.(true).catch((err: unknown) => {
+          log("WARN", "phone-control", "failed to persist phoneControl", { err: String(err) });
+        });
+      }
+      // Only just connected: let pew2 finish before the event reaches it.
+      if (hadToWait) {
+        await new Promise((resolve) => setTimeout(resolve, deps.handoffSettleMs ?? 150));
+      }
+      if (!enabled || clients.size === 0) return { ok: false, message: HANDOFF_NO_PEW2 };
+      emit({ type: "handoff", sessionId });
+      return { ok: true, message: HANDOFF_SENT };
+    },
     dispose() {
+      for (const settle of [...listenerWaits]) settle(false);
       stopTimers();
       closeClients();
       for (const p of pendingOpens.values()) p.resolve({ error: "app is quitting" });

@@ -5924,6 +5924,11 @@ textarea.modal-input {
   background: var(--head-selected);
   color: var(--bright);
 }
+/* Sending: the phone key waits, and does not light under the pointer. */
+.studio .head-keys .phone-key:disabled:hover {
+  background: transparent;
+  color: var(--text);
+}
 .studio .head-keys .key:focus-visible,
 .studio-win[data-workspace] .head-link:focus-visible {
   outline: 2px solid var(--bright);

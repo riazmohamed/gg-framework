@@ -242,6 +242,26 @@ pub(crate) async fn agent_phone_report(
     Ok(())
 }
 
+/// Proxy: this window's phone button. The sidecar tells pew2 to send the
+/// window's chat to the phone, and answers `{ ok, message }` to show.
+#[tauri::command]
+pub(crate) async fn agent_phone_handoff(
+    webview: WebviewWindow,
+    client: State<'_, reqwest::Client>,
+) -> Result<serde_json::Value, String> {
+    let port = port_for(&webview).ok_or("daemon not ready")?;
+    let gg_sid = session_for(&webview).ok_or("session not ready")?;
+    let res = client
+        .post(format!("{}/phone-handoff", sidecar_base(port)))
+        .header("x-gg-session", &gg_sid)
+        // The sidecar waits ~12 s at most for pew2 to connect.
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    sidecar_json(res).await
+}
+
 /// Proxy: retitle a listed session (open in a window or not). Daemon-level:
 /// the sidecar checks the path is a session file under `~/.gg`.
 #[tauri::command]

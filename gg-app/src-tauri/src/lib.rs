@@ -198,6 +198,7 @@ pub fn run() {
             commands::agent::agent_phone_control_get,
             commands::agent::agent_phone_control_set,
             commands::agent::agent_phone_report,
+            commands::agent::agent_phone_handoff,
             commands::agent::agent_session_rename,
             commands::agent::agent_session_trash,
             commands::agent::agent_usage,

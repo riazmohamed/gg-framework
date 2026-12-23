@@ -701,6 +701,10 @@ async function main(): Promise<void> {
     },
     findSessionById: (agentSessionId, cwd) =>
       new SessionManager(paths.sessionsDir).findAnyById(agentSessionId, cwd),
+    saveEnabled: (enabled) =>
+      updateAppSettings((s) => {
+        s.phoneControl = enabled;
+      }),
   });
   phone.setEnabled((await loadAppSettings()).phoneControl === true);
 
@@ -1439,6 +1443,19 @@ async function main(): Promise<void> {
         phone.setEnabled(enabled);
         daemonJson(res, 200, { enabled });
       });
+      return;
+    }
+    // A window's phone button: send its chat to the phone (pew2).
+    if (method === "POST" && url === "/phone-handoff") {
+      const sid = sessionIdFromReq(req, url);
+      if (!sid || !sessions.has(sid)) {
+        daemonJson(res, 404, { error: "unknown session" });
+        return;
+      }
+      void phone.handoff(sid).then(
+        (result) => daemonJson(res, 200, result),
+        () => daemonJson(res, 500, { error: "internal error" }),
+      );
       return;
     }
     // A window reports a hand edit of its composer and/or its focus.
