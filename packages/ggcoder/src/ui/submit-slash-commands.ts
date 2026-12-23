@@ -9,6 +9,8 @@ interface UiSlashCommandActions {
   openThemeSelector: () => void;
   toggleMarkdown: () => void;
   clearApprovedPlan: () => void;
+  /** `/phone`: send this chat to the pew2 phone app. */
+  handToPhone: () => Promise<void>;
 }
 
 export async function handleUiSlashCommand(
@@ -54,6 +56,11 @@ export async function handleUiSlashCommand(
 
   if (trimmed === "/clearplan") {
     actions.clearApprovedPlan();
+    return true;
+  }
+
+  if (trimmed === "/phone") {
+    await actions.handToPhone();
     return true;
   }
 

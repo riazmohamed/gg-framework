@@ -134,6 +134,12 @@ import { buildUserContentWithAttachments } from "./prompt-routing.js";
 import { submitPromptCommand } from "./submit-prompt-command.js";
 import { handleUiSlashCommand } from "./submit-slash-commands.js";
 import {
+  HANDOFF_NOT_SAVED,
+  PHONE_EXIT_DELAY_MS,
+  handoffToPhone,
+  phoneExitFooter,
+} from "./phone-handoff.js";
+import {
   buildLoopBreakMessage,
   evaluateLoopBreak,
 } from "@abukhaled/gg-engine/internal/core/loop-breaker.js";
@@ -1034,6 +1040,17 @@ export function App(props: AppProps) {
     onCompactedSession: rebindSubagentsAfterCompaction,
   });
 
+  // Saved as the reply goes, as the app does: another reader of the chat file
+  // (pew2's phone mirror) sees each step, and a crash loses one step, not the
+  // reply. Each step's messages follow its metric. Quiet on failure: the save
+  // when the reply ends retries from the first unwritten row and reports.
+  const metricWriteRef = useRef<Promise<void>>(Promise.resolve());
+  const [handedToPhone, setHandedToPhone] = useState(false);
+  const exitFooterRef = useRef<string | undefined>(undefined);
+  const saveProgress = useCallback(() => {
+    void metricWriteRef.current.then(() => persistNewMessages()).catch(() => {});
+  }, [persistNewMessages]);
+
   /**
    * Run the language detector against the current cwd. If the detected set is a
    * strict superset of what's already injected, rebuild the system prompt with
@@ -1220,6 +1237,7 @@ export function App(props: AppProps) {
           void replaceSystemPrompt({ clearApprovedPlan: true });
         }
       }, [persistNewMessages, props.cwd, props.skills]),
+      onCheckpoint: saveProgress,
       onTurnText: useCallback(
         (text: string, thinking: string, thinkingMs: number) => {
           const hadStreamedAssistantFlush = streamedAssistantFlushRef.current.flushedChars > 0;
@@ -1806,8 +1824,12 @@ export function App(props: AppProps) {
           const metricSessionPath = sessionPathRef.current;
           const metricManager = sessionManagerRef.current;
           if (metricSessionPath && metricManager) {
-            void metricManager.appendTurnMetric(metricSessionPath, metric);
+            metricWriteRef.current = metricManager
+              .appendTurnMetric(metricSessionPath, metric)
+              .catch(() => {});
           }
+          // The assistant message for this step is in the array by now.
+          saveProgress();
           log("INFO", "turn", `Turn ${turn} ended`, {
             stopReason,
             inputTokens: String(usage.inputTokens),
@@ -1827,7 +1849,14 @@ export function App(props: AppProps) {
             return remaining;
           });
         },
-        [currentModel, currentProvider, queueFlush, recordProviderUsage, sessionStore],
+        [
+          currentModel,
+          currentProvider,
+          queueFlush,
+          recordProviderUsage,
+          saveProgress,
+          sessionStore,
+        ],
       ),
       onDone: useCallback(
         (
@@ -2108,9 +2137,11 @@ export function App(props: AppProps) {
       provider: currentProvider,
       model: currentModel,
       cwd: displayedCwd,
-      footer: sessionStatsRef.current.sessionId
-        ? `To resume this session: ggcoder --resume ${sessionStatsRef.current.sessionId}`
-        : undefined,
+      footer:
+        exitFooterRef.current ??
+        (sessionStatsRef.current.sessionId
+          ? `To resume this session: ggcoder --resume ${sessionStatsRef.current.sessionId}`
+          : undefined),
     });
     setDoneStatus(null);
     setExitPending(false);
@@ -2120,6 +2151,22 @@ export function App(props: AppProps) {
     writeStdout("\x1b[2J\x1b[3J\x1b[H");
     setTimeout(() => process.exit(0), 150);
   }, [currentModel, currentProvider, displayedCwd, writeStdout]);
+
+  // Handed to the phone (/phone): leave once the reply has ended and is saved,
+  // so pew2's own agent can take the chat. A queued message starts its run
+  // inside the pause, which holds this until that ends too.
+  const replyRunning = agentLoop.isRunning;
+  useEffect(() => {
+    if (!handedToPhone || replyRunning) return;
+    const timer = setTimeout(() => {
+      exitFooterRef.current = phoneExitFooter(sessionStatsRef.current.sessionId);
+      void metricWriteRef.current
+        .then(() => persistNewMessages())
+        .catch(() => {})
+        .then(showSessionSummaryAndExit);
+    }, PHONE_EXIT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [handedToPhone, replyRunning, persistNewMessages, showSessionSummaryAndExit]);
 
   // Consume pending post-remount work once on mount. Set by resetUI options
   // for paths that remount AND immediately drive work (plan accept/reject,
@@ -2400,6 +2447,22 @@ export function App(props: AppProps) {
             setPlanSteps([]);
             void replaceSystemPrompt({ clearApprovedPlan: true });
             setLiveItems([{ kind: "plan_event", event: "dismissed", id: getId() }]);
+          },
+          handToPhone: async () => {
+            const say = (text: string) =>
+              setLiveItems((prev) => [...prev, { kind: "info", text, id: getId() }]);
+            const sessionId = sessionStatsRef.current.sessionId;
+            if (!sessionId || !sessionPathRef.current) return say(HANDOFF_NOT_SAVED);
+            // pew2 looks for the chat's file: what is in memory goes there first.
+            await persistNewMessages().catch(() => {});
+            const result = await handoffToPhone({
+              sessionId,
+              cwd: props.cwd,
+              // Still replying: the phone shows it live until this process ends.
+              ...(agentLoop.isRunning ? { pid: process.pid } : {}),
+            });
+            say(result.message);
+            if (result.ok) setHandedToPhone(true);
           },
         })
       ) {
@@ -3058,6 +3121,12 @@ export function App(props: AppProps) {
         name: "rewind",
         aliases: [],
         description: "Restore files/conversation to a checkpoint",
+        sectionTitle: "built-in",
+      },
+      {
+        name: "phone",
+        aliases: [],
+        description: "Hand this chat to your phone (pew2)",
         sectionTitle: "built-in",
       },
       {

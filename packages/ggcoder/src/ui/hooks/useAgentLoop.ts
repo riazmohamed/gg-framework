@@ -275,6 +275,10 @@ export function useAgentLoop(
       runStats?: { counts: Record<string, number>; tokens: number },
     ) => void;
     onAborted?: () => void;
+    /** Messages were appended that are safe to save now: the prompt as it is
+     *  sent, and a step's tool results once they are all in. With `onTurnEnd`
+     *  (the assistant half) this covers every message as it happens. */
+    onCheckpoint?: () => void;
     /** Called when a queued message starts processing (after the previous run completes). */
     onQueuedStart?: (content: UserContent) => void;
     /** Called when the agent restarts a turn after a stall/overload retry.
@@ -302,6 +306,7 @@ export function useAgentLoop(
   const onTurnEnd = callbacks?.onTurnEnd;
   const onDone = callbacks?.onDone;
   const onAborted = callbacks?.onAborted;
+  const onCheckpoint = callbacks?.onCheckpoint;
   const onQueuedStart = callbacks?.onQueuedStart;
   const onRetry = callbacks?.onRetry;
   const onTruncated = callbacks?.onTruncated;
@@ -641,6 +646,7 @@ export function useAgentLoop(
         const userMsg: Message = { role: "user", content: content };
         messages.current.push(userMsg);
         const startIndex = messages.current.length;
+        onCheckpoint?.();
         // Capture the verbatim request driving THIS run, before any in-run
         // compaction can replace it with a summary. This is the freshest
         // ground truth — the task actually being executed — not the first
@@ -1136,6 +1142,10 @@ export function useAgentLoop(
                 break;
               }
 
+              case "checkpoint":
+                onCheckpoint?.();
+                break;
+
               case "agent_done":
                 // Batch ALL completion state into a single render so Ink
                 // processes the live-area change atomically.  Previously
@@ -1268,6 +1278,7 @@ export function useAgentLoop(
       onTurnEnd,
       onDone,
       onAborted,
+      onCheckpoint,
       onQueuedStart,
       onTruncated,
       getFollowUpMessages,

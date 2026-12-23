@@ -32,6 +32,7 @@ export const TUI_UI_COMMANDS: ReadonlyArray<{ usage: string; description: string
   { usage: "/markdown", description: "Toggle rendered / raw markdown" },
   { usage: "/clearplan", description: "Dismiss the approved plan" },
   { usage: "/ideal-on, /ideal-off", description: "Enable / disable loop-break nudges" },
+  { usage: "/phone", description: "Hand this chat to your phone (pew2), then exit here" },
   { usage: "/help", description: "Show this list" },
   { usage: "/quit", description: "Exit with a session summary" },
 ];

@@ -30,11 +30,16 @@ const process = { executable: "/fake/claude", cwd: "/tmp/project", env: {} };
 function Harness({
   onReady,
   options,
+  callbacks,
+  history,
 }: {
   onReady: (loop: UseAgentLoopReturn) => void;
   options?: AgentLoopOptions;
+  callbacks?: Parameters<typeof useAgentLoop>[2];
+  history?: { current: Message[] };
 }) {
-  const messages = useRef<Message[]>([{ role: "system", content: "sys" }]);
+  const own = useRef<Message[]>([{ role: "system", content: "sys" }]);
+  const messages = history ?? own;
   const loop = useAgentLoop(
     messages,
     options ?? {
@@ -45,6 +50,7 @@ function Harness({
       resolveCredentials: () => Promise.reject(new Error("no token on this route")),
       resolveClaudeCode: async () => process,
     },
+    callbacks,
   );
   useEffect(() => {
     onReady(loop);
@@ -131,6 +137,60 @@ describe("useAgentLoop on a Claude subscription", () => {
     expect(calls[0][0]).toBe(compacted);
     expect(calls[0][1].transformContext).toBeUndefined();
   });
+});
+
+it("tells the host when to save: the prompt as it is sent, then each half of each step", async () => {
+  claudeCodeLoopMock.mockReset();
+  claudeCodeLoopMock.mockImplementation(async function* (messages: Message[]) {
+    messages.push({
+      role: "assistant",
+      content: [{ type: "tool_call", id: "call_1", name: "bash", args: { command: "ls" } }],
+    });
+    yield { type: "turn_end", turn: 1, stopReason: "tool_use", usage, timing };
+    messages.push({
+      role: "tool",
+      content: [{ type: "tool_result", toolCallId: "call_1", content: "a.txt" }],
+    });
+    yield { type: "checkpoint", turn: 1 };
+    messages.push({ role: "assistant", content: [{ type: "text", text: "done" }] });
+    yield { type: "turn_end", turn: 2, stopReason: "end_turn", usage, timing };
+    yield { type: "agent_done", totalTurns: 2, totalUsage: usage };
+  });
+  const history = { current: [{ role: "system", content: "sys" }] as Message[] };
+  // What a save at each moment would find to write.
+  const seen: string[] = [];
+  const note = (when: string) =>
+    seen.push(`${when}: ${history.current.map((m) => m.role).join(" ")}`);
+  const callbacks = {
+    onCheckpoint: () => note("checkpoint"),
+    onTurnEnd: () => note("turn end"),
+    onComplete: () => note("complete"),
+  };
+
+  let loop: UseAgentLoopReturn | undefined;
+  const app = render(
+    <Harness onReady={(l) => (loop = l)} callbacks={callbacks} history={history} />,
+    {
+      stdout: makeRecordingStdout(new ScreenRecorder({ columns: 80, rows: 24 })),
+      patchConsole: false,
+    },
+  );
+  try {
+    await vi.waitFor(() => expect(loop).toBeDefined());
+    await loop!.run("list the files");
+  } finally {
+    app.unmount();
+  }
+
+  expect(seen).toEqual([
+    // Before the model is asked anything.
+    "checkpoint: system user",
+    "turn end: system user assistant",
+    "checkpoint: system user assistant tool",
+    "turn end: system user assistant tool assistant",
+    // The save the terminal always made, now with nothing left to write.
+    "complete: system user assistant tool assistant",
+  ]);
 });
 
 it("limits the CLI's 16K request using a local window and live threshold", async () => {
