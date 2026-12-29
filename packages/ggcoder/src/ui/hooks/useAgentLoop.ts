@@ -7,6 +7,7 @@ import {
   type AgentTurnTiming,
   type TransformContextOptions,
 } from "@abukhaled/gg-agent";
+import { repeatTldrNote } from "../tui-tldr.js";
 import { ProviderError } from "@abukhaled/gg-ai";
 import type {
   Message,
@@ -643,6 +644,7 @@ export function useAgentLoop(
         };
 
         // Push user message
+        repeatTldrNote(messages.current);
         const userMsg: Message = { role: "user", content: content };
         messages.current.push(userMsg);
         const startIndex = messages.current.length;

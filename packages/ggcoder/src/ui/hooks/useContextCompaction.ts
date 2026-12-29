@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { Message, Provider, Usage } from "@abukhaled/gg-ai";
 import type { TransformContextOptions } from "@abukhaled/gg-agent";
+import { keepTldrThroughCompaction } from "../tui-tldr.js";
 import { compact, shouldCompact } from "@abukhaled/gg-engine/internal/core/compaction/compactor.js";
 import { calculateActiveContextTokens } from "@abukhaled/gg-engine/internal/core/compaction/active-context.js";
 import {
@@ -200,10 +201,15 @@ export function useContextCompaction({
         });
 
         if (result.result.compacted && !compactionSignal?.aborted) {
+          const compacted = keepTldrThroughCompaction(
+            messages,
+            result.messages,
+            result.result.retainedCount,
+          );
           // The agent loop replaces the original array in place after this returns.
           await persistCheckpoint({
             kind: "compaction",
-            messages: result.messages,
+            messages: compacted,
             retainedCount: result.result.retainedCount,
           });
           providerContextRef.current = null;
@@ -222,6 +228,7 @@ export function useContextCompaction({
                 : item,
             ),
           );
+          return compacted;
         } else {
           // Nothing was actually compacted — remove spinner silently and keep
           // the original reference so the agent loop preserves its usage anchor.
@@ -229,8 +236,6 @@ export function useContextCompaction({
           setLiveItems((prev) => prev.filter((item) => item.id !== spinId));
           return messages;
         }
-
-        return result.messages;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         const isAbort =

@@ -1,12 +1,11 @@
 import type { Message } from "@abukhaled/gg-ai";
-import { buildEnvDeltaMessage } from "@abukhaled/gg-engine/internal/core/env-delta.js";
+import { buildEnvDeltaMessage, toldByNotes } from "@abukhaled/gg-engine/internal/core/env-delta.js";
 import type { SlashCommand } from "@abukhaled/gg-engine/internal/core/slash-commands.js";
-import { TLDR_RULES } from "@abukhaled/gg-engine/internal/system-prompt.js";
 
 /**
  * The desktop's TLDR mode (Tools popover) for the terminal. Like the desktop
  * (`AgentSession.setTldr`), the switch is told to the model as a hidden
- * env-delta note carrying `TLDR_RULES`, so turning it on or off never rewrites
+ * env-delta note carrying the TLDR rules, so turning it on or off never rewrites
  * the cached system prompt. Whether it is on is read back from the last such
  * note, so it follows the conversation through remounts, `--resume` and `/new`
  * with no state of its own.
@@ -18,14 +17,32 @@ export interface TldrCommandDeps {
 
 /** On when the conversation's latest TLDR note turned it on. */
 export function isTldrOn(messages: readonly Message[]): boolean {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]!;
-    if (message.role !== "user" || message.provenance?.kind !== "notification") continue;
-    if (typeof message.content !== "string") continue;
-    if (message.content.includes(TLDR_RULES)) return true;
-    if (message.content.includes("TLDR mode is off")) return false;
-  }
-  return false;
+  return toldByNotes(messages).tldr === true;
+}
+
+/**
+ * Repeat the rules just before a prompt while TLDR is on, like the desktop:
+ * replies grow as the note ages. Skipped when the note is already the last message.
+ */
+export function repeatTldrNote(messages: Message[]): void {
+  if (!isTldrOn(messages) || isTldrOn(messages.slice(-1))) return;
+  noteTldrChange(messages, false, true);
+}
+
+/**
+ * Compaction can summarize the note away, which would turn TLDR off unasked.
+ * Put it back ahead of the retained messages, so their count still holds.
+ */
+export function keepTldrThroughCompaction(
+  before: readonly Message[],
+  after: Message[],
+  retainedCount: number,
+): Message[] {
+  if (!isTldrOn(before) || isTldrOn(after)) return after;
+  const note: Message[] = [];
+  noteTldrChange(note, false, true);
+  const at = Math.max(0, after.length - retainedCount);
+  return [...after.slice(0, at), ...note, ...after.slice(at)];
 }
 
 /** `on`, `off`, or empty to flip; null for anything else. */
