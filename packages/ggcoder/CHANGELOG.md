@@ -1,5 +1,71 @@
 # @kenkaiiii/ggcoder
 
+## 8.7.6
+
+### Patch Changes
+
+- TLDR mode keeps its rules after compaction, on reopened chats and through long runs, and caps replies at 80 words. On a Claude subscription, hidden progress reminders and setting notes no longer trigger a second reply that repeats the first.
+  - @kenkaiiii/gg-ai@8.7.6
+  - @kenkaiiii/gg-agent@8.7.6
+  - @kenkaiiii/gg-core@8.7.6
+  - @kenkaiiii/gg-engine@8.7.6
+  - @kenkaiiii/gg-protocol@8.7.6
+
+## 8.7.5
+
+### Patch Changes
+
+- Fix compactions that fail never reporting that they ended, which left hosts showing them as still running, and stop the Telegram and agent-home modes announcing a skipped or failed compaction as done.
+  - @kenkaiiii/gg-ai@8.7.5
+  - @kenkaiiii/gg-agent@8.7.5
+  - @kenkaiiii/gg-core@8.7.5
+  - @kenkaiiii/gg-engine@8.7.5
+  - @kenkaiiii/gg-protocol@8.7.5
+
+## 8.7.4
+
+### Patch Changes
+
+- Plan mode allows many more safe read-only commands and blocks ones that could write. Repeat type checks on clean files answer quickly, long command output keeps its errors, Claude web search is faster, and questions wait 30 minutes for an answer.
+  - @kenkaiiii/gg-ai@8.7.4
+  - @kenkaiiii/gg-agent@8.7.4
+  - @kenkaiiii/gg-core@8.7.4
+  - @kenkaiiii/gg-engine@8.7.4
+  - @kenkaiiii/gg-protocol@8.7.4
+
+## 8.7.3
+
+### Patch Changes
+
+- Honor risky-step approvals that arrive after the deadline and tell the captain how the step went, and end Claude Code runs that take in more than 64 messages
+  - @kenkaiiii/gg-ai@8.7.3
+  - @kenkaiiii/gg-agent@8.7.3
+  - @kenkaiiii/gg-core@8.7.3
+  - @kenkaiiii/gg-engine@8.7.3
+  - @kenkaiiii/gg-protocol@8.7.3
+
+## 8.7.2
+
+### Patch Changes
+
+- Clearer messages when a branch can't be switched because other windows share the folder, and updated in-app guide pages for Branches, Brain and Added folders.
+  - @kenkaiiii/gg-ai@8.7.2
+  - @kenkaiiii/gg-agent@8.7.2
+  - @kenkaiiii/gg-core@8.7.2
+  - @kenkaiiii/gg-engine@8.7.2
+  - @kenkaiiii/gg-protocol@8.7.2
+
+## 8.7.1
+
+### Patch Changes
+
+- Play approvals now read saved scripts, package scripts and make or just targets before a coder runs them, cover upgrades, and stop helper agents from taking risky steps. Files changed by shell commands get the same diagnostics and review tracking as edits. Strip unreadable citation codes from OpenAI replies, and tighten the agent prompts and bundled skills.
+  - @kenkaiiii/gg-ai@8.7.1
+  - @kenkaiiii/gg-agent@8.7.1
+  - @kenkaiiii/gg-core@8.7.1
+  - @kenkaiiii/gg-engine@8.7.1
+  - @kenkaiiii/gg-protocol@8.7.1
+
 ## 8.7.0
 
 ### Minor Changes

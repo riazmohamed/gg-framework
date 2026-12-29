@@ -275,6 +275,8 @@ export interface AgentEvents {
   pushItem: (item: Item) => void;
   /** Flush buffered assistant text + end the streaming section (used by App too). */
   endStreamingText: () => void;
+  /** The window left this session: its compaction isn't the next one's. */
+  forgetCompaction: () => void;
 }
 
 export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
@@ -351,6 +353,12 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
   // Transcript id of the in-flight compaction notice, so compaction_end can
   // flip the same row from shimmer → summary instead of pushing a new line.
   const compactionIdRef = useRef<number | null>(null);
+  // The stream said this session's latest compaction ended, so an older state read can't reopen it.
+  const compactionEndedRef = useRef(false);
+  const forgetCompaction = useCallback(() => {
+    compactionIdRef.current = null;
+    compactionEndedRef.current = false;
+  }, []);
   const runStartRef = useRef<number>(0);
   // Whether a run is open, and whether it hit an error frame. A run that
   // errored ends with the error sound instead of the done sound; an error
@@ -847,7 +855,11 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
             );
             if (armedHooksRef.current.size === 0) releaseHeldText();
           }
-          if (d.compacting === true && compactionIdRef.current === null) {
+          if (
+            d.compacting === true &&
+            compactionIdRef.current === null &&
+            !(d.fromState === true && compactionEndedRef.current)
+          ) {
             const id = nextId();
             compactionIdRef.current = id;
             pushItem({ kind: "compaction", id, status: "running" });
@@ -932,7 +944,6 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           );
           endStreamingText();
           subagentGroupIdRef.current = null;
-          compactionIdRef.current = null;
           runStartRef.current = Date.now();
           runOpenRef.current = true;
           runErroredRef.current = false;
@@ -1292,6 +1303,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
         case "compaction_start": {
           const id = nextId();
           compactionIdRef.current = id;
+          compactionEndedRef.current = false;
           endStreamingText();
           pushItem({ kind: "compaction", id, status: "running" });
           break;
@@ -1308,6 +1320,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
           const newCount = typeof d.newCount === "number" ? d.newCount : undefined;
           const id = compactionIdRef.current;
           compactionIdRef.current = null;
+          compactionEndedRef.current = true;
           setItems((prev) =>
             d.compacted === false
               ? prev.filter((it) => !(it.kind === "compaction" && it.id === id))
@@ -2023,7 +2036,7 @@ export function useAgentEvents(deps: AgentEventsDeps): AgentEvents {
     ],
   );
 
-  return { handleEvent, pushItem, endStreamingText };
+  return { handleEvent, pushItem, endStreamingText, forgetCompaction };
 }
 
 function isPlayState(value: unknown): value is PlayState {

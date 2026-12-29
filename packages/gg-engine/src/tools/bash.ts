@@ -249,7 +249,10 @@ export function createBashTool(
         );
       }
     }
-    if (isPlanModeActive(planModeRef) && !isReadOnlyCommand(command)) {
+    if (
+      isPlanModeActive(planModeRef) &&
+      !isReadOnlyCommand(command, { posixShell: !isCmdFallback, allowCd: !persist })
+    ) {
       return planModeRestriction("bash");
     }
     // Catastrophic-command guard — enforced in code, before every execution

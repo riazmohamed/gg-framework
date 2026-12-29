@@ -1,3 +1,4 @@
+import { playHelperGate } from "../play-agent/risky-gate.js";
 import type { Provider, ThinkingLevel } from "@abukhaled/gg-ai";
 import { AgentSession } from "@abukhaled/gg-engine/internal/core/agent-session.js";
 import { isAbortError } from "@abukhaled/gg-agent";
@@ -115,6 +116,7 @@ export async function runJsonMode(options: JsonModeOptions): Promise<void> {
     thinkingLevel: options.thinkingLevel,
     maxTurns: options.maxTurns,
     maxTurnExtensions: SUB_AGENT_MAX_TURN_EXTENSIONS,
+    wrapTool: playHelperGate(options.cwd),
     allowedTools: options.allowedTools,
     allowedMcpServers: options.allowedMcpServers,
     signal: ac.signal,
